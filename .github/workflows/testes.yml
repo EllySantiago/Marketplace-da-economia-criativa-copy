@@ -1,0 +1,406 @@
+# =============================================================================
+# Testes do Origem — automatiza a regressão descrita no Plano de Testes (v2.10):
+# "npm test + bateria do FCCPD + roteiro Playwright" (seções 6.10 e 8.4).
+#
+# Jobs (cada um tem o PRÓPRIO PostgreSQL, então um não suja o banco do outro):
+#   api            npm test (12 arquivos em backend/testes/api)
+#   ia             testes Python da pasta ia-recomendacao/testes
+#   fccpd          concorrência, deadlock e fila  (CT-01, CT-03, CT-27, CT-28)
+#   e2e            sobe API + IA + site; roda casos.sh, casos-de-tela.mjs e o roteiro Playwright
+#   e2e-publicado  só manual: roteiro Playwright contra o site publicado
+#
+# Mapa CT -> job: docs/automacao-de-testes.md
+# =============================================================================
+name: Testes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: >-
+          URL do site publicado (ex.: https://origem.vercel.app). Se preenchida,
+          roda também o roteiro do navegador contra o ambiente publicado.
+          ATENÇÃO: o roteiro cria um pedido e um cadastro de artesão de teste lá.
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Mesmo usuário/senha/banco do docker-compose.yml; porta 5432 do serviço do job.
+  DATABASE_URL: postgres://origem:origem@localhost:5432/origem
+  # No PR, GITHUB_SHA é o commit de merge; o que interessa registrar é o da branch.
+  COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  # ---------------------------------------------------------------------------
+  api:
+    name: API · npm test (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 = versão do deploy (render.yaml); 24 = versão da evidência de 23/11.
+        node: ["22", "24"]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: origem
+          POSTGRES_PASSWORD: origem
+          POSTGRES_DB: origem
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U origem -d origem"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar-backend
+        with:
+          node-version: ${{ matrix.node }}
+
+      # Mesmo comando do registro de 23/11 (seção 8.4 do plano), com o mesmo
+      # cabeçalho do arquivo evidencias-u2/testes-api-2026-11-23.txt.
+      - name: Rodar a suíte da API
+        run: |
+          ARQ="$RUNNER_TEMP/testes-api-$(date -u +%F)-${COMMIT::7}-node${{ matrix.node }}.txt"
+          echo "ARQ=$ARQ" >> "$GITHUB_ENV"
+          {
+            date -u +"%Y-%m-%d %H:%M:%S UTC"
+            node -v
+            echo "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+            echo "${COMMIT::7}"
+          } > "$ARQ"
+          node --test --test-reporter=spec testes/api/*.test.js 2>&1 | tee -a "$ARQ"
+
+      - name: Resumo
+        if: ${{ !cancelled() }}
+        run: |
+          [ -f "$ARQ" ] || exit 0
+          {
+            echo "### API · Node ${{ matrix.node }} · commit ${COMMIT::7}"
+            grep -E '^ℹ (tests|suites|pass|fail|cancelled|skipped)' "$ARQ" | sed 's/^ℹ /- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar o log (formato do evidencias-u2/)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-api-node${{ matrix.node }}
+          path: ${{ env.ARQ }}
+
+  # ---------------------------------------------------------------------------
+  ia:
+    name: IA · testes Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: origem
+          POSTGRES_PASSWORD: origem
+          POSTGRES_DB: origem
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U origem -d origem"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: ia-recomendacao
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar-backend
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: ia-recomendacao/uv.lock
+
+      - name: Instalar dependências Python
+        run: uv sync --frozen
+
+      # Um passo por arquivo: se um falhar, os outros ainda rodam e aparecem.
+      - name: test_dados (banco e retrato JSON)
+        run: uv run python testes/test_dados.py
+      - name: test_uso (log de uso)
+        if: ${{ !cancelled() }}
+        run: uv run python testes/test_uso.py
+      - name: test_sentimento
+        if: ${{ !cancelled() }}
+        run: uv run python testes/test_sentimento.py
+      - name: test_classificador
+        if: ${{ !cancelled() }}
+        run: uv run python testes/test_classificador.py
+
+  # ---------------------------------------------------------------------------
+  fccpd:
+    name: FCCPD · concorrência, deadlock e fila
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: origem
+          POSTGRES_PASSWORD: origem
+          POSTGRES_DB: origem
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U origem -d origem"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    env:
+      EVID: ${{ github.workspace }}/evidencias-ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar-backend
+
+      # Sem worker rodando: o teste da fila sobe os próprios (como em gerar-evidencias.sh).
+      - name: Subir a API
+        run: |
+          mkdir -p "$EVID"
+          nohup npm run api > "$EVID/api.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3333/saude > /dev/null && exit 0
+            sleep 1
+          done
+          echo "A API não respondeu em 30 s:"; cat "$EVID/api.log"; exit 1
+
+      # Estes dois scripts só saem com erro se EXPLODIREM; um veredito
+      # "INCONSISTENTE" ou "deadlock" termina com código 0. Por isso o grep.
+      - name: CT-01 e CT-03 · checkout seguro (50 compras, estoque 10)
+        run: |
+          node testes/teste-concorrencia.js --rota=/pedidos --requisicoes=50 --estoque=10 \
+            | tee "$EVID/02-checkout-seguro.txt"
+          grep -q "VEREDITO: CONSISTENTE" "$EVID/02-checkout-seguro.txt"
+
+      - name: CT-27 · deadlock (40 compras em ordem inversa)
+        if: ${{ !cancelled() }}
+        run: |
+          node testes/teste-deadlock.js --requisicoes=40 | tee "$EVID/03-deadlock.txt"
+          grep -q "VEREDITO: nenhum deadlock" "$EVID/03-deadlock.txt"
+
+      # Este sai com código 1 quando alguma das 3 partes falha.
+      - name: CT-28 · fila (kill -9, backoff, dead-letter, 3 workers)
+        if: ${{ !cancelled() }}
+        run: node testes/teste-fila.js --jobs=200 | tee "$EVID/04-fila.txt"
+
+      - name: Guardar evidências
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-fccpd
+          path: evidencias-ci/
+
+  # ---------------------------------------------------------------------------
+  e2e:
+    name: Stack completa · IA por HTTP + navegador
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: origem
+          POSTGRES_PASSWORD: origem
+          POSTGRES_DB: origem
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U origem -d origem"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      LOGS: ${{ github.workspace }}/logs-e2e
+      PRINTS: ${{ github.workspace }}/prints-e2e
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar-backend
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: ia-recomendacao/uv.lock
+
+      - name: Subir a API
+        working-directory: backend
+        run: |
+          mkdir -p "$LOGS" "$PRINTS"
+          nohup npm run api > "$LOGS/api.log" 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3333/saude > /dev/null && exit 0
+            sleep 1
+          done
+          echo "A API não respondeu em 30 s:"; cat "$LOGS/api.log"; exit 1
+
+      - name: Subir o módulo de IA (porta 3001)
+        working-directory: ia-recomendacao
+        run: |
+          uv sync --frozen
+          nohup uv run bentoml serve service:RecomendadorOrigem --port 3001 > "$LOGS/ia.log" 2>&1 &
+          for i in $(seq 1 120); do
+            curl -sf http://127.0.0.1:3001/api/recomendacoes/metricas > /dev/null && exit 0
+            sleep 1
+          done
+          echo "A IA não respondeu em 120 s:"; cat "$LOGS/ia.log"; exit 1
+
+      - name: Build e start do site (porta 3000)
+        working-directory: frontend
+        env:
+          API_URL: http://localhost:3333
+        run: |
+          npm ci
+          npm run build
+          nohup npm run start > "$LOGS/site.log" 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3000/ > /dev/null && exit 0
+            sleep 1
+          done
+          echo "O site não respondeu em 60 s:"; cat "$LOGS/site.log"; exit 1
+
+      # ANTES do navegador: o roteiro cria pedidos, e isso muda a popularidade
+      # de que os casos 1, 5 e 8 do casos.sh dependem.
+      - name: IA por HTTP · casos.sh (10 casos)
+        run: bash ia-recomendacao/testes/casos.sh http://127.0.0.1:3001
+
+      - name: Instalar Playwright + Chromium
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      # Casos de tela do plano (CT-02 a CT-20) e o CT-33 com a IA real. Rodam ANTES do
+      # roteiro antigo: gravam dados (compra, cadastro, produtos), só neste banco descartável.
+      - name: Casos de tela do Plano de Testes (CT-02 a CT-20 e CT-33)
+        if: ${{ !cancelled() }}
+        env:
+          PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright/index.mjs
+          SITE_URL: http://localhost:3000
+          EXIGIR_IA: "1"
+        run: |
+          node evidencias-u2/casos-de-tela.mjs "$PRINTS/casos" | tee "$LOGS/casos-de-tela.txt"
+          {
+            echo "### Casos de tela (CT-02 a CT-20 e CT-33)"
+            echo '```'
+            grep -E '^(OK|FALHA|PULOU)' "$LOGS/casos-de-tela.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # O roteiro NÃO sai com erro quando uma verificação falha: ele só imprime
+      # "FALHA ...". Por isso a conferência com grep no fim.
+      - name: Roteiro do navegador (evidencias-u2/roteiro-navegador.mjs)
+        if: ${{ !cancelled() }}
+        env:
+          PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright/index.mjs
+          SITE_URL: http://localhost:3000
+        run: |
+          node evidencias-u2/roteiro-navegador.mjs "$PRINTS" | tee "$LOGS/roteiro-navegador.txt"
+          {
+            echo "### Roteiro do navegador (stack local)"
+            echo '```'
+            grep -E '^(OK|FALHA)' "$LOGS/roteiro-navegador.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          ! grep -q '^FALHA' "$LOGS/roteiro-navegador.txt"
+
+      - name: Guardar prints e logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-prints-e-logs
+          path: |
+            prints-e2e/
+            logs-e2e/
+
+  # ---------------------------------------------------------------------------
+  # Só manual. Serve de apoio à validação no ambiente publicado (CT-35 e o
+  # aceite por persona), mas NÃO a substitui: o roteiro não confere o pedido
+  # no painel do artesão proprietário (passos 6 e 7 do CT-35).
+  e2e-publicado:
+    name: Roteiro do navegador no site publicado
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.site_url != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      SITE_URL: ${{ inputs.site_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # A API gratuita do Render dorme; sem acordá-la, os tempos do roteiro estouram.
+      - name: Acordar a API publicada
+        run: |
+          curl -sf --retry 12 --retry-delay 10 --retry-all-errors \
+            --max-time 30 "${SITE_URL%/}/api/saude"
+
+      - name: Instalar Playwright + Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Rodar o roteiro
+        env:
+          PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright/index.mjs
+        run: |
+          mkdir -p prints-publicado
+          node evidencias-u2/roteiro-navegador.mjs "$PWD/prints-publicado" | tee prints-publicado/roteiro.txt
+          {
+            echo "### Roteiro no site publicado: $SITE_URL"
+            echo '```'
+            grep -E '^(OK|FALHA)' prints-publicado/roteiro.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          ! grep -q '^FALHA' prints-publicado/roteiro.txt
+
+      - name: Guardar prints e saída
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-publicado
+          path: prints-publicado/
