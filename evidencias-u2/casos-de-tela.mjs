@@ -75,8 +75,7 @@ async function caso(id, titulo, fn, { escreve = false } = {}) {
   try {
     await fn({ marcar: (page) => (principal = page), v: (nome, cond, extra) => ok(id, nome, cond, extra) });
   } catch (erro) {
-    const linhaOrigem = erro.stack?.split("\n").find((linha) => linha.includes("casos-de-tela.mjs"))?.trim();
-    ok(id, `${titulo} (a execução parou)`, false, [String(erro.message).split("\n")[0], linhaOrigem].filter(Boolean).join(" · "));
+    ok(id, `${titulo} (a execução parou)`, false, String(erro.message).split("\n").slice(0, 3).map((l) => l.trim()).filter(Boolean).join(" | "));
   } finally {
     if (principal) await principal.screenshot({ path: `${SAIDA}/${id}.png`, fullPage: true }).catch(() => {});
     while (contextos.length) await contextos.pop().close().catch(() => {});
@@ -132,6 +131,8 @@ async function linhaResumo(page, rotulo) {
   await valor.waitFor({ timeout: 15000 });
   return norm(await valor.innerText());
 }
+/** Alertas da página, sem o anunciador de rota do Next (que também é role=alert e existe sempre). */
+const alertas = (page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 const itemDoCarrinho = (page, nome) => page.locator("article").filter({ hasText: nome });
 const nomesNaGrade = async (page) => (await page.locator("article a.font-display").allInnerTexts()).map(norm).sort();
 async function esperarCatalogo(page) {
@@ -139,13 +140,23 @@ async function esperarCatalogo(page) {
   await page.waitForFunction(() => !document.body.innerText.includes("Buscando peças"), null, { timeout: 15000 });
   await dormir(200);
 }
+/** Espera a grade ficar igual ao esperado (a lista chega depois da resposta da API). */
+async function grade(page, esperados, limite = 10000) {
+  const alvo = JSON.stringify([...esperados].sort());
+  const ate = Date.now() + limite;
+  while (Date.now() < ate) {
+    if (JSON.stringify(await nomesNaGrade(page)) === alvo) return true;
+    await dormir(250);
+  }
+  return false;
+}
 const emOrdem = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
 // Estado que um caso deixa para outro (CT-02 -> CT-14 -> CT-19).
 const compartilhado = { pedido: null };
 
 // ----------------------------------------------------------- dados do começo
-const { ctx: ctxDados } = await abrir();
+const ctxDados = await browser.newContext({ locale: "pt-BR" }); // fora do registro: nenhum caso o fecha
 const todos = await listarProdutos(ctxDados);
 if (!Array.isArray(todos) || todos.length === 0) {
   console.log("FALHA preparação · GET /api/produtos não devolveu produtos: o site e a API estão no ar, com o seed?");
@@ -199,18 +210,13 @@ await caso("CT-03", "checkout recusado quando o estoque acabou no meio-tempo", a
   // O comprador põe TODO o estoque no carrinho...
   await adicionarNoCarrinho(page, produto, produto.estoque - 1);
   // ...e outro comprador leva 1 unidade antes dele.
-  // O segundo comprador só precisa da API; não abra outro contexto de navegador.
-  const ctxOutro = { request: await pw.request.newContext({ baseURL: BASE }) };
-  try {
-    const outro = await registrarApi(ctxOutro, "comprador");
-    await entrarApi(ctxOutro, outro.email, outro.senha);
-    const compra = await ctxOutro.request.post(api("/pedidos"), {
-      data: { enderecoEntrega: "Rua Outra, 1", metodoPagamento: "pix", itens: [{ produtoId: produto.id, quantidade: 1 }] },
-    });
-    v("a outra compra foi aceita (pré-condição)", compra.status() === 201, `HTTP ${compra.status()}`);
-  } finally {
-    await ctxOutro.request.dispose();
-  }
+  const { ctx: ctxOutro } = await abrir();
+  const outro = await registrarApi(ctxOutro, "comprador");
+  await entrarApi(ctxOutro, outro.email, outro.senha);
+  const compra = await ctxOutro.request.post(api("/pedidos"), {
+    data: { enderecoEntrega: "Rua Outra, 1", metodoPagamento: "pix", itens: [{ produtoId: produto.id, quantidade: 1 }] },
+  });
+  v("a outra compra foi aceita (pré-condição)", compra.status() === 201, `HTTP ${compra.status()}`);
 
   await page.goto(`${BASE}/checkout`);
   const aviso = page.getByRole("alert").filter({ hasText: "Estoque insuficiente" });
@@ -259,8 +265,7 @@ await caso("CT-05", "login recusado com a mesma mensagem, exista ou não o e-mai
   marcar(page);
   const tentar = async (email, senha) => {
     const status = await entrarUi(page, email, senha);
-    const formularioLogin = page.locator("form").filter({ has: page.locator("#login-email") });
-    const alerta = formularioLogin.getByRole("alert");
+    const alerta = alertas(page).first();
     await alerta.waitFor({ timeout: 10000 });
     return { status, texto: norm(await alerta.innerText()) };
   };
@@ -375,8 +380,7 @@ await caso("CT-08", "vitrine mostra os produtos ativos e o estado vazio", async 
   await vazia.goto(BASE);
   await vazia.getByText("Nenhum produto disponível").waitFor({ timeout: 15000 });
   v("sem produtos ativos: mostra o estado vazio", true);
-  const secaoProdutos = vazia.locator("section").filter({ hasText: "Peças únicas para levar para casa" });
-  v("a lista vazia não exibe erro no bloco de produtos", (await secaoProdutos.getByRole("alert").count()) === 0 && vazia.erros.length === 0);
+  v("e não mostra tela de erro", (await alertas(vazia).count()) === 0 && vazia.erros.length === 0);
   // O caso do produto inativo fora da vitrine está no CT-15 (cadastra e remove).
 });
 
@@ -393,12 +397,21 @@ await caso("CT-09", "busca com e sem resultado", async ({ marcar, v }) => {
   v("'renda' retorna produtos", comRenda.length > 0, `${comRenda.length} peças`);
   v("os resultados têm relação com o termo", comRenda.some((n) => /renda/i.test(n)), comRenda.join(" | ").slice(0, 120));
 
+  await page.goto(BASE);
   await caixa.fill("xyzabc123");
   await caixa.press("Enter");
   await page.waitForURL(/busca=xyzabc123/);
   await esperarCatalogo(page);
   v("'xyzabc123' informa que nenhuma peça foi encontrada", await page.getByText("Nenhuma peça encontrada").isVisible());
-  v("sem tela de erro no catálogo nem erro de JavaScript", (await page.locator("main").getByRole("alert").count()) === 0 && page.erros.length === 0);
+  v("sem tela de erro nem erro de JavaScript", (await alertas(page).count()) === 0 && page.erros.length === 0);
+
+  // Com o catálogo JÁ aberto, buscar de novo pelo cabeçalho tem de atualizar a lista.
+  await caixa.fill("renda");
+  await caixa.press("Enter");
+  await page.waitForURL(/busca=renda/);
+  await dormir(2000);
+  const aposNovaBusca = await nomesNaGrade(page);
+  v("busca do cabeçalho com o catálogo já aberto atualiza a lista", aposNovaBusca.some((n) => /renda/i.test(n)), `a lista mostrou ${aposNovaBusca.length} peça(s)`);
 });
 
 await caso("CT-10", "produto esgotado: indisponível, mas continua no catálogo", async ({ marcar, v }) => {
@@ -487,6 +500,9 @@ await caso("CT-13", "frete nos valores-limite, igual no carrinho e no checkout",
   await entrarApi(ctxMaria, "maria@origem.com.br");
   const filtros = await json(await ctxMaria.request.get(api("/filtros")));
   const criados = [];
+  const { ctx, page } = await abrir();
+  marcar(page);
+  try {
   const casos = [
     { preco: 399.9, qtd: 1, frete: 35.9, rotulo: "R$ 399,90" },
     { preco: 400.0, qtd: 1, frete: 0, rotulo: "R$ 400,00" },
@@ -497,12 +513,10 @@ await caso("CT-13", "frete nos valores-limite, igual no carrinho e no checkout",
     const r = await ctxMaria.request.post(api("/produtos"), {
       data: { nome: `Frete E2E ${c.rotulo.slice(0, 9)} ${RODADA}`, descricao: "Produto do CT-13: valor exato para o limite do frete grátis.", preco: c.preco, estoque: 3, categoria: filtros.categorias[0], tecnica: filtros.tecnicas[0], regiao: filtros.regioes[0], imagem: "https://exemplo.org/ct13.jpg" },
     });
-    if (r.status() !== 201) throw new Error(`criar produto de ${c.preco}: HTTP ${r.status()}`);
-    criados.push({ ...c, produto: await json(r) });
+    const aceito = r.status() === 201;
+    v(`${c.rotulo}: a API aceita cadastrar um produto com esse preço`, aceito, aceito ? "" : `HTTP ${r.status()} ${(await json(r))?.mensagem ?? ""}`);
+    if (aceito) criados.push({ ...c, produto: await json(r) });
   }
-  const { ctx, page } = await abrir();
-  marcar(page);
-  try {
     await entrarApi(ctx, "comprador@origem.com.br");
     await limparCarrinhoServidor(ctx);
     await entrarUi(page, "comprador@origem.com.br");
@@ -596,8 +610,14 @@ await caso("CT-15", "produto criado no painel aparece na vitrine; estoque 0 vira
   // Zerar o estoque pela edição.
   await cartao.getByRole("button", { name: "Editar" }).click();
   await page.getByLabel("Estoque", { exact: true }).fill("0");
+  const salvou = page.waitForResponse((r) => r.url().includes(`/api/produtos/${produto.id}`) && r.request().method() === "PUT");
   await page.getByRole("button", { name: "Salvar alterações" }).click();
-  await page.getByText("Alterações salvas com sucesso.").waitFor({ timeout: 10000 });
+  v("a edição do estoque foi aceita (200)", (await salvou).status() === 200);
+  v("a confirmação de salvamento continua visível na tela", await page.getByText("Alterações salvas com sucesso.").waitFor({ timeout: 10000 }).then(() => true).catch(() => false));
+  // Cancelar a edição tem de deixar o formulário vazio (regressão possível na troca editar -> novo).
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await page.getByRole("heading", { name: "Novo produto" }).waitFor({ timeout: 5000 });
+  v("cancelar a edição limpa o formulário", (await page.getByLabel("Título", { exact: true }).inputValue()) === "");
   await publico.reload();
   await publico.getByRole("heading", { name: nome }).waitFor({ timeout: 15000 });
   v("estoque 0: a página pública mostra 'Esgotado'", await publico.locator("dd", { hasText: "Esgotado" }).isVisible());
@@ -673,10 +693,8 @@ await caso("CT-16", "formulário de produto recusa dados inválidos", async ({ m
 await caso("CT-17", "filtros do catálogo: isolados, combinados e removidos", async ({ marcar, v }) => {
   const { page } = await abrir();
   marcar(page);
-  const produtosAtuais = await listarProdutos(ctxDados);
-  const ativos = produtosAtuais.filter((p) => p.status === "ativo");
+  const ativos = todos.filter((p) => p.status === "ativo");
   const nomes = (lista) => lista.map((p) => norm(p.nome)).sort();
-  // CT-06 pode ter aprovado um produto nesta mesma execução; use o catálogo atual.
   // Escolhe uma região e uma categoria em que a combinação seja menor que cada filtro sozinho.
   let par = null;
   for (const p of ativos) {
@@ -689,26 +707,26 @@ await caso("CT-17", "filtros do catálogo: isolados, combinados e removidos", as
 
   await page.goto(`${BASE}/produtos`);
   await esperarCatalogo(page);
-  const selRegiao = page.getByLabel("Região de Pernambuco");
-  const selCategoria = page.getByLabel("Categoria", { exact: true });
-  v("sem filtro: todos os produtos ativos", emOrdem(await nomesNaGrade(page), nomes(ativos)), `${ativos.length}`);
+  const selRegiao = page.locator("label").filter({ hasText: /Região de Pernambuco/ }).locator("select");
+  const selCategoria = page.locator("label").filter({ hasText: /^\s*Categoria/ }).locator("select");
+  v("sem filtro: todos os produtos ativos", await grade(page, nomes(ativos)), `${ativos.length}`);
 
   await selRegiao.selectOption(par.regiao);
   await esperarCatalogo(page);
-  v(`só região "${par.regiao}": exatamente o subconjunto`, emOrdem(await nomesNaGrade(page), nomes(par.r)), `${par.r.length} peças`);
+  v(`só região "${par.regiao}": exatamente o subconjunto`, await grade(page, nomes(par.r)), `${par.r.length} peças`);
 
   await selRegiao.selectOption("Todas");
   await selCategoria.selectOption(par.categoria);
   await esperarCatalogo(page);
-  v(`só categoria "${par.categoria}": exatamente o subconjunto`, emOrdem(await nomesNaGrade(page), nomes(par.c)), `${par.c.length} peças`);
+  v(`só categoria "${par.categoria}": exatamente o subconjunto`, await grade(page, nomes(par.c)), `${par.c.length} peças`);
 
   await selRegiao.selectOption(par.regiao);
   await esperarCatalogo(page);
-  v("região + categoria combinadas: a interseção", emOrdem(await nomesNaGrade(page), nomes(par.rc)), `${par.rc.length} peças`);
+  v("região + categoria combinadas: a interseção", await grade(page, nomes(par.rc)), `${par.rc.length} peças`);
 
   await selRegiao.selectOption("Todas");
   await esperarCatalogo(page);
-  v("removendo a região, os produtos dela voltam", emOrdem(await nomesNaGrade(page), nomes(par.c)));
+  v("removendo a região, os produtos dela voltam", await grade(page, nomes(par.c)));
   v("o filtro de categoria continua ativo e visível", (await selCategoria.inputValue()) === par.categoria);
 
   // Preço máximo e "somente em estoque" (filtros feitos na própria tela).
@@ -722,11 +740,11 @@ await caso("CT-17", "filtros do catálogo: isolados, combinados e removidos", as
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }, teto);
   await dormir(300);
-  v(`preço máximo R$ ${teto}: só peças até esse valor`, emOrdem(await nomesNaGrade(page), nomes(ativos.filter((p) => p.preco <= teto))));
+  v(`preço máximo R$ ${teto}: só peças até esse valor`, await grade(page, nomes(ativos.filter((p) => p.preco <= teto))));
   await page.getByRole("button", { name: "Limpar filtros" }).click();
   await page.getByLabel("Somente em estoque").check();
   await dormir(300);
-  v("'somente em estoque' tira os esgotados", emOrdem(await nomesNaGrade(page), nomes(ativos.filter((p) => p.estoque > 0))));
+  v("'somente em estoque' tira os esgotados", await grade(page, nomes(ativos.filter((p) => p.estoque > 0))));
   // OBS: a tela NÃO tem filtro de técnica (o CT-17 do plano cita técnica × região); aqui foi usado região × categoria.
 });
 
@@ -745,7 +763,8 @@ await caso("CT-18", "recomendação fora do ar não derruba a página do produto
     await dormir(1500);
     v(`${rotulo}: o pedido de recomendação foi mesmo derrubado`, derrubadas >= 1, `${derrubadas}`);
     v(`${rotulo}: produto, preço e descrição seguem na tela`, (await page.getByText(moeda(produto.preco)).first().isVisible()) && (await page.getByText(produto.descricao.slice(0, 30)).first().isVisible()));
-    v(`${rotulo}: a seção de peças relacionadas some, sem erro`, (await page.getByText("Peças relacionadas").count()) === 0 && (await page.getByRole("alert").count()) === 0);
+    v(`${rotulo}: a seção de peças relacionadas não aparece`, (await page.getByText("Peças relacionadas").count()) === 0);
+    v(`${rotulo}: nenhuma mensagem de erro na página`, (await alertas(page).count()) === 0, (await alertas(page).allInnerTexts()).join(" | "));
     await page.getByRole("button", { name: "Adicionar ao Carrinho" }).click();
     v(`${rotulo}: o carrinho continua funcionando`, await page.getByRole("button", { name: /Adicionado ao Carrinho/ }).isVisible());
     v(`${rotulo}: sem erro de JavaScript`, page.erros.length === 0, page.erros.join(" | "));
@@ -843,6 +862,13 @@ await caso("CT-33", "recomendações para comprador sem histórico (com a IA rea
 }, { escreve: true });
 
 // =============================================================================
+if (ESCREVE) {
+  try {
+    const limpeza = await browser.newContext();
+    await entrarApi(limpeza, "comprador@origem.com.br");
+    await limparCarrinhoServidor(limpeza);
+  } catch {}
+}
 await browser.close();
 console.log(linhas.join("\n"));
 const total = linhas.filter((l) => /^(OK|FALHA)/.test(l)).length;

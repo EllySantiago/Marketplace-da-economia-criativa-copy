@@ -47,16 +47,9 @@ try {
   ok("busca vai para a API", chamadas.some((c) => c.includes("busca=ceramica")));
 
   // 3. Produto: sentimento + recomendações + carrinho como visitante
-  const sentimentoResp = page.waitForResponse((r) => r.url().includes("/api/produtos/1/sentimento"), { timeout: 15000 });
   await page.goto(`${BASE}/produtos/1`);
-  const sentimentoHttp = await sentimentoResp;
-  ok("endpoint de sentimento responde", sentimentoHttp.status() === 200, `HTTP ${sentimentoHttp.status()}`);
-  // O selo só existe quando há avaliações analisáveis pela IA. Em produto sem
-  // avaliações ou com IA indisponível, a ausência do selo é o fallback esperado.
-  await page.waitForTimeout(500);
-  const selo = page.getByTestId("sentimento-resumo");
-  const temSelo = (await selo.count()) > 0;
-  ok("sentimento: selo exibido quando há resumo da IA, ou omitido no fallback", temSelo || (await page.getByRole("alert").count()) === 0, temSelo ? await selo.innerText() : "sem resumo disponível; página preservada");
+  await page.getByTestId("sentimento-resumo").waitFor({ timeout: 15000 });
+  ok("selo de sentimento da IA no produto", true, await page.getByTestId("sentimento-resumo").innerText());
   ok("recomendações pela API", chamadas.some((c) => c.startsWith("GET /api/recomendacoes/produtos/1")));
   await page.screenshot({ path: `${SAIDA}/02-produto-sentimento.png`, fullPage: true });
   // A compra usa a peça da vitrine com mais estoque (rodar o roteiro várias vezes não esgota uma só).
