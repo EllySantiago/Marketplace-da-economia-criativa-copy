@@ -17,7 +17,7 @@ import { ROTAS } from "@/constants/rotas";
 export default function ProductDetails({ produtoId }: { produtoId: number }) {
   const { produto, carregando, erro } = useProduto(produtoId);
   const { artesao } = useArtesao(produto?.artesaoId ?? -1);
-  const relacionados = useRecomendacoesSimilares(produto?.id ?? null, 3);
+  const { produtos: relacionados, erro: erroRelacionados } = useRecomendacoesSimilares(produto?.id ?? null, 3);
   const [imagemSelecionada, setImagemSelecionada] = useState(0);
 
   useEffect(() => {
@@ -141,7 +141,7 @@ export default function ProductDetails({ produtoId }: { produtoId: number }) {
 
       <ProductReviews produtoId={produto.id} />
 
-      {relacionados.length > 0 && (
+      {!erroRelacionados && relacionados.length > 0 && (
         <div className="mx-auto max-w-[1440px] px-6 pb-16">
           <p className="section-label mb-2">Você também pode gostar</p>
           <h2 className="font-display mb-6 text-2xl">Peças relacionadas</h2>

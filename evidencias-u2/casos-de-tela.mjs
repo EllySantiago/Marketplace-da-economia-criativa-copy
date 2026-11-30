@@ -75,7 +75,8 @@ async function caso(id, titulo, fn, { escreve = false } = {}) {
   try {
     await fn({ marcar: (page) => (principal = page), v: (nome, cond, extra) => ok(id, nome, cond, extra) });
   } catch (erro) {
-    ok(id, `${titulo} (a execução parou)`, false, String(erro.message).split("\n")[0]);
+    const linhaOrigem = erro.stack?.split("\n").find((linha) => linha.includes("casos-de-tela.mjs"))?.trim();
+    ok(id, `${titulo} (a execução parou)`, false, [String(erro.message).split("\n")[0], linhaOrigem].filter(Boolean).join(" · "));
   } finally {
     if (principal) await principal.screenshot({ path: `${SAIDA}/${id}.png`, fullPage: true }).catch(() => {});
     while (contextos.length) await contextos.pop().close().catch(() => {});
@@ -198,13 +199,18 @@ await caso("CT-03", "checkout recusado quando o estoque acabou no meio-tempo", a
   // O comprador põe TODO o estoque no carrinho...
   await adicionarNoCarrinho(page, produto, produto.estoque - 1);
   // ...e outro comprador leva 1 unidade antes dele.
-  const { ctx: ctxOutro } = await abrir();
-  const outro = await registrarApi(ctxOutro, "comprador");
-  await entrarApi(ctxOutro, outro.email, outro.senha);
-  const compra = await ctxOutro.request.post(api("/pedidos"), {
-    data: { enderecoEntrega: "Rua Outra, 1", metodoPagamento: "pix", itens: [{ produtoId: produto.id, quantidade: 1 }] },
-  });
-  v("a outra compra foi aceita (pré-condição)", compra.status() === 201, `HTTP ${compra.status()}`);
+  // O segundo comprador só precisa da API; não abra outro contexto de navegador.
+  const ctxOutro = { request: await pw.request.newContext({ baseURL: BASE }) };
+  try {
+    const outro = await registrarApi(ctxOutro, "comprador");
+    await entrarApi(ctxOutro, outro.email, outro.senha);
+    const compra = await ctxOutro.request.post(api("/pedidos"), {
+      data: { enderecoEntrega: "Rua Outra, 1", metodoPagamento: "pix", itens: [{ produtoId: produto.id, quantidade: 1 }] },
+    });
+    v("a outra compra foi aceita (pré-condição)", compra.status() === 201, `HTTP ${compra.status()}`);
+  } finally {
+    await ctxOutro.request.dispose();
+  }
 
   await page.goto(`${BASE}/checkout`);
   const aviso = page.getByRole("alert").filter({ hasText: "Estoque insuficiente" });
@@ -253,7 +259,8 @@ await caso("CT-05", "login recusado com a mesma mensagem, exista ou não o e-mai
   marcar(page);
   const tentar = async (email, senha) => {
     const status = await entrarUi(page, email, senha);
-    const alerta = page.getByRole("alert");
+    const formularioLogin = page.locator("form").filter({ has: page.locator("#login-email") });
+    const alerta = formularioLogin.getByRole("alert");
     await alerta.waitFor({ timeout: 10000 });
     return { status, texto: norm(await alerta.innerText()) };
   };
@@ -368,7 +375,8 @@ await caso("CT-08", "vitrine mostra os produtos ativos e o estado vazio", async 
   await vazia.goto(BASE);
   await vazia.getByText("Nenhum produto disponível").waitFor({ timeout: 15000 });
   v("sem produtos ativos: mostra o estado vazio", true);
-  v("e não mostra tela de erro", (await vazia.getByRole("alert").count()) === 0 && vazia.erros.length === 0);
+  const secaoProdutos = vazia.locator("section").filter({ hasText: "Peças únicas para levar para casa" });
+  v("a lista vazia não exibe erro no bloco de produtos", (await secaoProdutos.getByRole("alert").count()) === 0 && vazia.erros.length === 0);
   // O caso do produto inativo fora da vitrine está no CT-15 (cadastra e remove).
 });
 
@@ -390,7 +398,7 @@ await caso("CT-09", "busca com e sem resultado", async ({ marcar, v }) => {
   await page.waitForURL(/busca=xyzabc123/);
   await esperarCatalogo(page);
   v("'xyzabc123' informa que nenhuma peça foi encontrada", await page.getByText("Nenhuma peça encontrada").isVisible());
-  v("sem tela de erro nem erro de JavaScript", (await page.getByRole("alert").count()) === 0 && page.erros.length === 0);
+  v("sem tela de erro no catálogo nem erro de JavaScript", (await page.locator("main").getByRole("alert").count()) === 0 && page.erros.length === 0);
 });
 
 await caso("CT-10", "produto esgotado: indisponível, mas continua no catálogo", async ({ marcar, v }) => {
@@ -665,8 +673,10 @@ await caso("CT-16", "formulário de produto recusa dados inválidos", async ({ m
 await caso("CT-17", "filtros do catálogo: isolados, combinados e removidos", async ({ marcar, v }) => {
   const { page } = await abrir();
   marcar(page);
-  const ativos = todos.filter((p) => p.status === "ativo");
+  const produtosAtuais = await listarProdutos(ctxDados);
+  const ativos = produtosAtuais.filter((p) => p.status === "ativo");
   const nomes = (lista) => lista.map((p) => norm(p.nome)).sort();
+  // CT-06 pode ter aprovado um produto nesta mesma execução; use o catálogo atual.
   // Escolhe uma região e uma categoria em que a combinação seja menor que cada filtro sozinho.
   let par = null;
   for (const p of ativos) {

@@ -55,8 +55,22 @@ export default function ProductForm({ artesaoId, regiaoPadrao, produtoExistente,
   const emEdicao = Boolean(produtoExistente);
 
   useEffect(() => {
-    setCampos(produtoExistente ? camposDoProduto(produtoExistente) : camposVazios(opcoes, regiaoPadrao));
-    setSucesso(false);
+    if (produtoExistente) {
+      setCampos(camposDoProduto(produtoExistente));
+      setSucesso(false);
+    }
+  }, [produtoExistente]);
+
+  // O perfil do artesão pode chegar depois que o formulário já foi aberto.
+  // Atualiza a região padrão somente enquanto o formulário ainda está vazio,
+  // sem apagar o que a pessoa já começou a preencher.
+  useEffect(() => {
+    if (!produtoExistente && regiaoPadrao) {
+      setCampos((atuais) => {
+        const jaComecou = Boolean(atuais.nome || atuais.descricao || atuais.preco || atuais.estoque);
+        return jaComecou ? atuais : { ...atuais, regiao: regiaoPadrao };
+      });
+    }
   }, [produtoExistente, regiaoPadrao]);
 
   function atualizar<K extends keyof CamposProduto>(chave: K, valor: CamposProduto[K]) {
