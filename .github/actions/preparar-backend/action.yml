@@ -1,0 +1,29 @@
+name: Preparar backend e banco
+description: >-
+  Instala as dependências do backend e cria o schema + seed no PostgreSQL do
+  job (o mesmo que o docker compose faz localmente, via `npm run banco:criar`).
+  O job precisa declarar o serviço postgres e a variável DATABASE_URL.
+
+inputs:
+  node-version:
+    description: Versão do Node.
+    default: "22"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: backend/package-lock.json
+
+    - name: Instalar dependências do backend
+      shell: bash
+      working-directory: backend
+      run: npm ci
+
+    - name: Criar schema e seed no banco do job
+      shell: bash
+      working-directory: backend
+      run: npm run banco:criar
