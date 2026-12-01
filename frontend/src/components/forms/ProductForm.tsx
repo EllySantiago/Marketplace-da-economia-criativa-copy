@@ -54,9 +54,24 @@ export default function ProductForm({ artesaoId, regiaoPadrao, produtoExistente,
   const [sucesso, setSucesso] = useState(false);
   const emEdicao = Boolean(produtoExistente);
 
+  // Ao abrir a edição, carrega o produto; ao cancelar (produtoExistente volta a ser nulo), limpa o
+  // formulário, para os dados do produto antigo não ficarem sob o título "Novo produto".
+  // Só reage à troca do produto em edição: a região padrão que chega depois é tratada no efeito abaixo.
   useEffect(() => {
     setCampos(produtoExistente ? camposDoProduto(produtoExistente) : camposVazios(opcoes, regiaoPadrao));
     setSucesso(false);
+  }, [produtoExistente]);
+
+  // O perfil do artesão pode chegar depois que o formulário já foi aberto.
+  // Atualiza a região padrão somente enquanto o formulário ainda está vazio,
+  // sem apagar o que a pessoa já começou a preencher.
+  useEffect(() => {
+    if (!produtoExistente && regiaoPadrao) {
+      setCampos((atuais) => {
+        const jaComecou = Boolean(atuais.nome || atuais.descricao || atuais.preco || atuais.estoque);
+        return jaComecou ? atuais : { ...atuais, regiao: regiaoPadrao };
+      });
+    }
   }, [produtoExistente, regiaoPadrao]);
 
   function atualizar<K extends keyof CamposProduto>(chave: K, valor: CamposProduto[K]) {

@@ -189,7 +189,8 @@ export default function PainelArtesaoPage() {
               produtoExistente={produtoEmEdicao}
               onCancelarEdicao={() => setProdutoEmEdicao(null)}
               onSalvo={() => {
-                setProdutoEmEdicao(null);
+                // Mantém o formulário aberto para exibir a confirmação de salvamento.
+                // A edição é encerrada quando a pessoa troca de seção pelo menu.
                 recarregar();
                 recarregarIndicadores();
               }}

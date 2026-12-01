@@ -73,6 +73,12 @@ describe("POST /produtos", () => {
     t.produto = p.id;
   });
 
+  test("aceita preços válidos com uma casa decimal sem erro de ponto flutuante", async () => {
+    const r = await criar(t.artesao.token, { preco: 133.3 });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    assert.equal(r.body.preco, 133.3);
+  });
+
   test("categoria, técnica ou região desconhecida: 400", async () => {
     for (const extra of [{ categoria: "Plástico" }, { tecnica: "Impressão 3D" }, { regiao: "Lua" }, { regiao: "%" }]) {
       const r = await criar(t.artesao.token, extra);
