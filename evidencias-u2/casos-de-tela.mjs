@@ -125,6 +125,14 @@ async function adicionarNoCarrinho(page, produto, vezesMais = 0) {
   await botao.click();
   await page.getByRole("button", { name: /Adicionado ao Carrinho/ }).waitFor({ timeout: 5000 });
 }
+/** Preenche um input numérico (inclusive com valor negativo) como o React enxerga: valor nativo + evento input. */
+async function definirNumero(campo, valor) {
+  await campo.evaluate((el, v) => {
+    const definir = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    definir.call(el, String(v));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }, valor);
+}
 /** Valor de uma linha do resumo (Subtotal, Frete, Total) em /carrinho ou /checkout. */
 async function linhaResumo(page, rotulo) {
   const valor = page.locator("aside").getByText(rotulo, { exact: true }).locator("xpath=following-sibling::span[1]");
@@ -651,8 +659,8 @@ await caso("CT-16", "formulário de produto recusa dados inválidos", async ({ m
   const preencher = async ({ nome, preco, estoque = "1" }) => {
     await page.getByLabel("Título", { exact: true }).fill(nome);
     await page.getByLabel("Descrição", { exact: true }).fill("Texto válido para o teste do formulário.");
-    await page.getByLabel("Preço (R$)").fill(preco);
-    await page.getByLabel("Estoque", { exact: true }).fill(estoque);
+    await definirNumero(page.getByLabel("Preço (R$)"), preco);
+    await definirNumero(page.getByLabel("Estoque", { exact: true }), estoque);
   };
   const tentar = async () => {
     await page.getByRole("button", { name: "Publicar produto" }).click();
@@ -693,7 +701,8 @@ await caso("CT-16", "formulário de produto recusa dados inválidos", async ({ m
 await caso("CT-17", "filtros do catálogo: isolados, combinados e removidos", async ({ marcar, v }) => {
   const { page } = await abrir();
   marcar(page);
-  const ativos = todos.filter((p) => p.status === "ativo");
+  // Os casos anteriores criaram produtos: compara com a lista de agora, não com a do início da execução.
+  const ativos = (await listarProdutos(ctxDados)).filter((p) => p.status === "ativo");
   const nomes = (lista) => lista.map((p) => norm(p.nome)).sort();
   // Escolhe uma região e uma categoria em que a combinação seja menor que cada filtro sozinho.
   let par = null;
