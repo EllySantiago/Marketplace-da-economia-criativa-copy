@@ -67,7 +67,7 @@ jobs:
 
       - name: Esperar as três threads do coletor terem a primeira leitura
         run: |
-          for nivel in hardware containers servicos; do
+          for nivel in hardware containers servicos rede; do
             for i in $(seq 1 30); do
               curl -sf "http://localhost:8080/api/nivel/$nivel" > /dev/null && continue 2
               sleep 2
@@ -75,10 +75,19 @@ jobs:
             echo "o coletor não tem leitura de $nivel"; exit 1
           done
 
+      - name: Benchmark de rede (latência, jitter, perda e vazão, de dentro da rede do compose)
+        run: |
+          # Num container avulso da imagem do monitor, na mesma rede: as 50 threads do cenário alto
+          # não podem dividir os 128 MB do coletor. O volume /dados é o mesmo, para copiar o resultado.
+          docker compose run --rm --no-deps -T coletor /app/monitor/.venv/bin/python -m monitor.benchmark_rede /dados/benchmark-rede.md
+          docker compose cp coletor:/dados/benchmark-rede.md "$EVIDENCIAS/08-benchmark-rede.md"
+          cat "$EVIDENCIAS/08-benchmark-rede.md" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Carga na loja (pelo site, passando pela API, pela IA e pelo banco)
         run: |
           bash monitor/demos/carga.sh http://localhost:3000/api "$SEGUNDOS" 20 | tee "$EVIDENCIAS/02-carga.txt"
           curl -sf "http://localhost:8080/api/nivel/containers?por=cpu" > "$EVIDENCIAS/03-containers-depois-da-carga.json"
+          curl -sf "http://localhost:8080/api/nivel/rede" > "$EVIDENCIAS/03-rede-depois-da-carga.json"
 
       - name: Prints do painel, depois da carga
         run: |
