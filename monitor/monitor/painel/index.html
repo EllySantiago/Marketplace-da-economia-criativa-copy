@@ -19,6 +19,7 @@
     <button role="tab" aria-selected="true" data-aba="hardware">1 · Hardware / SO</button>
     <button role="tab" aria-selected="false" data-aba="containers">2 · Containers</button>
     <button role="tab" aria-selected="false" data-aba="servicos">3 · Serviços</button>
+    <button role="tab" aria-selected="false" data-aba="rede">4 · Rede</button>
   </nav>
 
   <main>
@@ -90,6 +91,43 @@
           </table>
         </div>
         <p class="nota">CPU: 100% = um núcleo inteiro. Memória sem o cache de arquivos que o kernel pode devolver, como no <code>docker stats</code>.</p>
+      </article>
+    </section>
+
+    <section id="aba-rede" class="aba">
+      <div class="grade">
+        <article class="cartao">
+          <header><h2>Tráfego da máquina</h2></header>
+          <dl class="dados">
+            <dt>Recebendo</dt><dd id="rede-rx">—</dd>
+            <dt>Enviando</dt><dd id="rede-tx">—</dd>
+            <dt>Erros e descartes</dt><dd id="rede-problemas">—</dd>
+          </dl>
+          <svg id="rede-historico" class="historico" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="Histórico do tráfego recebido e enviado"></svg>
+          <p class="nota">Só as interfaces físicas, na última leitura de <code>/proc/1/net/dev</code>.</p>
+        </article>
+      </div>
+      <article class="cartao">
+        <header><h2>Qualidade de cada serviço</h2><span class="nota-topo">últimas checagens do coletor</span></header>
+        <div class="tabela-rolagem">
+          <table class="tabela">
+            <thead><tr>
+              <th>Serviço</th><th class="num">Agora</th><th class="num">Média</th><th class="num">Jitter</th><th class="num">Perda</th><th class="num">Janela</th>
+            </tr></thead>
+            <tbody id="rede-servicos"><tr><td colspan="6" class="nota">aguardando a primeira leitura…</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="cartao">
+        <header><h2>Interfaces</h2><span id="rede-interfaces-resumo" class="nota-topo"></span></header>
+        <div class="tabela-rolagem">
+          <table class="tabela">
+            <thead><tr>
+              <th>Interface</th><th>Tipo</th><th class="num">Recebendo</th><th class="num">Enviando</th><th class="num">Pacotes/s</th><th class="num">Perda</th>
+            </tr></thead>
+            <tbody id="rede-interfaces"><tr><td colspan="6" class="nota">aguardando a primeira leitura…</td></tr></tbody>
+          </table>
+        </div>
       </article>
     </section>
 

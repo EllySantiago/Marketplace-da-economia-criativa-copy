@@ -118,3 +118,4 @@ h3 { margin: .8rem 0 .4rem; font-size: .8rem; color: var(--suave); font-weight: 
 
 .ordem { margin-left: auto; font-size: 0.8rem; color: var(--suave); display: inline-flex; gap: 0.4rem; align-items: center; }
 .ordem select { font: inherit; padding: 0.15rem 0.3rem; }
+#aba-rede > * + * { margin-top: 1rem; }

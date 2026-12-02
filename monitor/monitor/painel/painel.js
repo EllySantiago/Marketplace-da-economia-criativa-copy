@@ -117,11 +117,41 @@ function desenharColetor(c) {
   const total = Object.keys(c.threads).length;
   const el = $("coletor");
   el.classList.toggle("erro", vivas < total);
-  const amostras = c.amostras_hardware + c.amostras_containers + c.amostras_servicos;
+  const amostras = c.amostras_hardware + c.amostras_containers + c.amostras_servicos + (c.amostras_rede ?? 0);
   const graves = (c.eventos.atencao ?? 0) + (c.eventos.critico ?? 0);
   el.innerHTML = `<span class="ponto"></span>${vivas}/${total} threads ativas · buffer ${c.buffer_ocupado}/${c.buffer_capacidade}`
     + ` · ${amostras} amostras · ${c.amostras_perdidas} perdidas`
     + (graves ? `<span class="alertas">${selo(`${graves} alertas`, c.eventos.critico ? "critico" : "atencao")}</span>` : "");
+}
+
+function porSegundo(n) { return `${bytes(n)}/s`; }
+function ms(v) { return v == null ? "—" : `${v.toFixed(1)} ms`; }
+
+function desenharRede({ ultimo: r, historico: h }) {
+  $("rede-rx").textContent = porSegundo(r.rx_bytes_s);
+  $("rede-tx").textContent = porSegundo(r.tx_bytes_s);
+  $("rede-problemas").textContent = `${r.erros_e_descartes} no último intervalo`;
+  // O gráfico em % do maior valor da janela: tráfego não tem um teto fixo como a CPU.
+  const totais = h.map((x) => x.rx_bytes_s + x.tx_bytes_s);
+  const maior = Math.max(...totais, 1);
+  historico($("rede-historico"), totais.map((v) => (100 * v) / maior));
+  const lista = r.interfaces.filter((i) => i.tipo !== "loopback");
+  $("rede-interfaces-resumo").textContent = `${lista.length} interfaces`;
+  $("rede-interfaces").innerHTML = lista.map((i) => `<tr>
+      <td><strong>${escapar(i.interface)}</strong></td><td><small>${escapar(i.tipo)}</small></td>
+      <td class="num">${porSegundo(i.rx_bytes_s)}</td><td class="num">${porSegundo(i.tx_bytes_s)}</td>
+      <td class="num">${(i.rx_pacotes_s + i.tx_pacotes_s).toFixed(0)}</td>
+      <td class="num">${i.perda_pct ? selo(`${i.perda_pct.toFixed(1)}%`, i.perda_pct >= 1 ? "atencao" : "") : "0%"}</td></tr>`).join("")
+    || `<tr><td colspan="6" class="nota">nenhuma interface</td></tr>`;
+}
+
+function desenharQualidade({ ultimo: lista }) {
+  $("rede-servicos").innerHTML = lista.map((s) => `<tr>
+      <td><strong>${escapar(s.nome)}</strong></td>
+      <td class="num">${s.ok ? ms(s.latencia_ms) : selo("sem resposta", "critico")}</td>
+      <td class="num">${ms(s.latencia_media_ms)}</td><td class="num">${ms(s.jitter_ms)}</td>
+      <td class="num">${s.perda_pct ? selo(`${s.perda_pct.toFixed(1)}%`, "atencao") : "0%"}</td>
+      <td class="num">${s.janela ?? "—"}</td></tr>`).join("");
 }
 
 // ------------------------------------------------------------- atualizar
@@ -140,7 +170,8 @@ async function atualizar() {
     // Containers e serviços podem ainda não ter a 1ª amostra (404): não derrubam a tela 1.
     await Promise.all([
       buscar(`nivel/containers?por=${$("containers-ordem").value}`).then(desenharContainers).catch(() => {}),
-      buscar("nivel/servicos").then(desenharServicos).catch(() => {}),
+      buscar("nivel/servicos").then((s) => { desenharServicos(s); desenharQualidade(s); }).catch(() => {}),
+      buscar("nivel/rede").then(desenharRede).catch(() => {}),
     ]);
   } catch (erro) {
     const el = $("coletor");

@@ -24,6 +24,7 @@ ATENCAO = float(os.environ.get("ALERTA_MEMORIA_ATENCAO", 80))
 CRITICO = float(os.environ.get("ALERTA_MEMORIA_CRITICO", 95))
 NORMAL = float(os.environ.get("ALERTA_MEMORIA_NORMAL", 70))  # histerese: abaixo disso, normalizou
 LATENCIA_LENTA_MS = float(os.environ.get("ALERTA_LATENCIA_MS", 1000))
+PERDA_ALERTA_PCT = float(os.environ.get("ALERTA_PERDA_PCT", 1))
 
 INFO, ATENCAO_, CRITICO_ = "info", "atencao", "critico"
 
@@ -190,6 +191,19 @@ class AnalisadorDeAlertas:
                     self._evento("servicos", ATENCAO_, nome, f"resposta lenta: {s['latencia_ms']:.0f} ms")
                 else:
                     self._evento("servicos", INFO, nome, "tempo de resposta normalizou")
+
+    def rede(self, r: TabelaHash) -> None:
+        """Alerta quando uma interface da máquina ou de ponte perde 1% ou mais dos pacotes no período."""
+        for i in r["interfaces"]:
+            if i["tipo"] not in ("física", "ponte"):
+                continue
+            perdendo = i["perda_pct"] >= PERDA_ALERTA_PCT
+            if self._virou(f"perda:{i['interface']}", perdendo):
+                if perdendo:
+                    self._evento("rede", ATENCAO_, i["interface"],
+                                 f"perda de pacotes: {i['perda_pct']:.1f}% ({i['erros_e_descartes']} erros e descartes)")
+                else:
+                    self._evento("rede", INFO, i["interface"], "perda de pacotes normalizou")
 
 
 class _Primeira:
