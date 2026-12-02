@@ -182,8 +182,9 @@ services:
     command: ["/app/monitor/.venv/bin/python", "-m", "monitor.estressor"]
     environment:
       # 1 MB a cada 0,5 s: o coletor, que lê a cada 3 s, vê a memória passar de 80% e de 95% antes do OOM.
+      # Numa máquina com muitos containers a volta do coletor demora mais: ESTRESSOR_PAUSA_S=2 alonga a demonstração.
       BLOCO_MB: "1"
-      PAUSA_S: "0.5"
+      PAUSA_S: "${ESTRESSOR_PAUSA_S:-0.5}"
     healthcheck:
       disable: true
     mem_limit: 64m

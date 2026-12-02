@@ -1,5 +1,7 @@
 # Origem — Marketplace da Economia Criativa de Pernambuco
 
+[![Testes](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/testes.yml/badge.svg?branch=main)](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/testes.yml) [![Demonstração PI 3](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/demo-pi3.yml/badge.svg?branch=main)](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/demo-pi3.yml)
+
 Aplicação web que conecta artesãos e empreendedores criativos de Pernambuco a compradores de
 todo o país. Projeto Integrador do 4º semestre de ADS. O repositório reúne o **site** (Next.js), a
 **API** (Node/Express + PostgreSQL, nascida na entrega de FCCPD com o checkout concorrente e a fila),
@@ -381,7 +383,10 @@ cd monitor && uv run python -m unittest discover -s testes       # coletor, pain
 ./pratica1/monitor.sh 2 5                                         # Prática 1: 5 amostras, uma a cada 2 s
 uv run python demos/race_condition.py                             # race condition: o erro e a correção
 uv run python demos/produtor_consumidor.py                        # produtor–consumidor com a FilaCircular
+./demos/carga.sh http://localhost:3000/api 60 20                  # carga na loja, com o painel aberto
 ```
+
+A demonstração completa também roda no GitHub Actions, no workflow **Demonstração PI 3**: sobe o `compose.yaml`, gera carga, provoca o OOM Killer com o `estressor` e guarda como artefato os eventos do coletor e um print de cada tela do painel.
 
 ## Estrutura do repositório
 
