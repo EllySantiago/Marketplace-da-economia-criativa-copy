@@ -4,6 +4,7 @@
 
 import { prisma } from "../config/prisma.js";
 import { INCLUDE_PRODUTO } from "./produtos.repository.js";
+import { CONTA_COMO_VENDA } from "../utils/status-pedido.js";
 
 /**
  * Produtos da vitrine (ativos, de artesão aprovado) com as unidades vendidas
@@ -14,7 +15,7 @@ export async function publicosComVendas() {
     prisma.produto.findMany({ where: { status: "ativo", artesao: { aprovado: true } }, include: INCLUDE_PRODUTO }),
     prisma.item_pedido.groupBy({
       by: ["produto_id"],
-      where: { pedido: { status: { not: "cancelado" } } },
+      where: { pedido: { status: CONTA_COMO_VENDA } },
       _sum: { quantidade: true },
     }),
   ]);

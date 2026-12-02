@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { ROTAS } from "@/constants/rotas";
+import { SUBTOTAL_PARA_FRETE_GRATIS } from "@/utils/frete";
 
 interface CartSummaryProps {
   subtotal: number;
@@ -21,7 +22,7 @@ export default function CartSummary({ subtotal, frete, total }: CartSummaryProps
           <span>Frete</span>
           <span className={frete ? undefined : "font-semibold text-[#2D6A4F]"}>{frete ? formatCurrency(frete) : "Grátis"}</span>
         </div>
-        {frete > 0 && <p className="text-xs text-[#aaa]">Frete grátis acima de R$ 400,00</p>}
+        {frete > 0 && <p className="text-xs text-[#aaa]">Frete grátis acima de {formatCurrency(SUBTOTAL_PARA_FRETE_GRATIS)}</p>}
       </div>
       <div className="flex justify-between py-5 font-semibold">
         <span>Total</span>

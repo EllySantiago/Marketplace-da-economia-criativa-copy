@@ -6,6 +6,24 @@ import * as produtosService from "../services/produtos.service.js";
 import * as analisesService from "../services/analises.service.js";
 import { idDaUrl, invalido, exigirCorpo, texto } from "../utils/validacao.js";
 
+/**
+ * Limites dos corpos de produto e de avaliação. Os mesmos valores estão no
+ * openapi.yaml (NovoProduto e NovaAvaliacao): mudar aqui exige mudar lá.
+ */
+const LIMITES = Object.freeze({
+  nome: { min: 3, max: 150 },
+  descricaoMax: 2000,
+  precoMax: 1_000_000,
+  estoqueMax: 100_000,
+  classificacaoMax: 100, // categoria, técnica e região: nomes vindos de GET /filtros
+  imagemMax: 300,
+  nota: { min: 1, max: 5 },
+  comentarioMax: 1000,
+});
+
+/** Diferença tolerada ao conferir 2 casas decimais: 133.3 * 100 dá 13330.000000000002. */
+const TOLERANCIA_CENTAVOS = 1e-8;
+
 /** Valor de filtro da query string: ausente, vazio ou "Todas" = sem filtro. */
 function filtro(valor, campo) {
   if (valor === undefined) return null;
@@ -49,14 +67,17 @@ export async function sentimento(req, res) {
 /** Corpo { nota: 1 a 5, comentario?: texto até 1000 caracteres }. */
 function novaAvaliacao(corpo) {
   exigirCorpo(corpo);
-  if (!Number.isInteger(corpo.nota) || corpo.nota < 1 || corpo.nota > 5) {
-    throw invalido("A nota precisa ser um número inteiro de 1 a 5.");
+  const { min, max } = LIMITES.nota;
+  if (!Number.isInteger(corpo.nota) || corpo.nota < min || corpo.nota > max) {
+    throw invalido(`A nota precisa ser um número inteiro de ${min} a ${max}.`);
   }
   if (corpo.comentario !== undefined && typeof corpo.comentario !== "string") {
     throw invalido("O comentário precisa ser um texto.");
   }
   const comentario = (corpo.comentario ?? "").trim();
-  if (comentario.length > 1000) throw invalido("O comentário aceita no máximo 1000 caracteres.");
+  if (comentario.length > LIMITES.comentarioMax) {
+    throw invalido(`O comentário aceita no máximo ${LIMITES.comentarioMax} caracteres.`);
+  }
   return { nota: corpo.nota, comentario };
 }
 
@@ -73,27 +94,26 @@ export async function criarAvaliacao(req, res) {
 function novoProduto(corpo) {
   exigirCorpo(corpo);
   const preco = corpo.preco;
-  if (typeof preco !== "number" || !Number.isFinite(preco) || preco <= 0 || preco > 1_000_000) {
+  if (typeof preco !== "number" || !Number.isFinite(preco) || preco <= 0 || preco > LIMITES.precoMax) {
     throw invalido("O preço precisa ser um número maior que zero.");
   }
-  // Evita rejeitar valores monetários válidos (ex.: 133.3) por imprecisão binária.
   const centavos = preco * 100;
-  if (Math.abs(centavos - Math.round(centavos)) > 1e-8) {
+  if (Math.abs(centavos - Math.round(centavos)) > TOLERANCIA_CENTAVOS) {
     throw invalido("O preço aceita no máximo 2 casas decimais.");
   }
-  if (!Number.isInteger(corpo.estoque) || corpo.estoque < 0 || corpo.estoque > 100_000) {
+  if (!Number.isInteger(corpo.estoque) || corpo.estoque < 0 || corpo.estoque > LIMITES.estoqueMax) {
     throw invalido("O estoque precisa ser um número inteiro, zero ou maior.");
   }
-  const imagem = texto(corpo.imagem, "imagem", { max: 300 });
+  const imagem = texto(corpo.imagem, "imagem", { max: LIMITES.imagemMax });
   if (!/^https?:\/\/\S+$/i.test(imagem)) throw invalido("A imagem precisa ser um endereço http(s).");
   return {
-    nome: texto(corpo.nome, "nome", { min: 3, max: 150 }),
-    descricao: typeof corpo.descricao === "string" ? corpo.descricao.trim().slice(0, 2000) : "",
+    nome: texto(corpo.nome, "nome", LIMITES.nome),
+    descricao: typeof corpo.descricao === "string" ? corpo.descricao.trim().slice(0, LIMITES.descricaoMax) : "",
     preco,
     estoque: corpo.estoque,
-    categoria: texto(corpo.categoria, "categoria", { max: 100 }),
-    tecnica: texto(corpo.tecnica, "tecnica", { max: 100 }),
-    regiao: texto(corpo.regiao, "regiao", { max: 100 }),
+    categoria: texto(corpo.categoria, "categoria", { max: LIMITES.classificacaoMax }),
+    tecnica: texto(corpo.tecnica, "tecnica", { max: LIMITES.classificacaoMax }),
+    regiao: texto(corpo.regiao, "regiao", { max: LIMITES.classificacaoMax }),
     imagem,
   };
 }

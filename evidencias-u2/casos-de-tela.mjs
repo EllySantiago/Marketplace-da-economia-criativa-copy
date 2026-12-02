@@ -269,7 +269,9 @@ await caso("CT-04", "cadastro de comprador e login com a conta nova", async ({ m
   v("login com o e-mail e a senha recém-criados", (await entrarUi(page, email, "segredo1")) === 200);
   v("login direciona à área do comprador (nome no cabeçalho)", await page.getByRole("link", { name: "Compradora" }).isVisible());
   await page.reload();
-  v("a sessão permanece depois de recarregar", await page.getByRole("link", { name: "Compradora" }).isVisible());
+  // Depois do reload o cabeçalho só mostra o nome quando GET /auth/eu responde: espera em vez de conferir na hora.
+  const sessao = await page.getByRole("link", { name: "Compradora" }).waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
+  v("a sessão permanece depois de recarregar", sessao);
 }, { escreve: true });
 
 await caso("CT-05", "login recusado com a mesma mensagem, exista ou não o e-mail", async ({ marcar, v }) => {

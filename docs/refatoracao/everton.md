@@ -10,6 +10,10 @@ da U2, `frontend/src/` depois da troca da Fake API pela API real.
 | B | Duplicated Code | `backend/src/services/checkout-ingenuo.service.js` × `checkout-seguro.service.js` | Não refatorar |
 | C | Duplicated Code | `frontend/src/hooks/*`, `ProductDetails`, `RecomendadosParaVoce`, checkout | Refatorar (Extract Function) |
 | D | Duplicated Code | `MetricCard` em `app/admin/page.tsx` e `app/painel-artesao/page.tsx` | Refatorar (Extract Component) |
+| E | Primitive Obsession / Shotgun Surgery | status de pedido como texto solto em `pedidos.service.js` e em 3 repositórios | Refatorar (Replace Magic Literal with Symbolic Constant) |
+| F | Magic Number | limites de validação em `backend/src/controllers/produtos.controller.js` | Refatorar (Replace Magic Number with Symbolic Constant) |
+| G | Magic Number / conhecimento duplicado | regra do frete em `frontend/src/hooks/useCarrinho.ts` e `CartSummary.tsx` | Refatorar (Extract Function + Symbolic Constant) |
+| H | Duplicated Code | formatação de moeda refeita em `frontend/src/components/produto/ProductFilters.tsx` | Refatorar (Substitute Algorithm: usar `formatCurrency`) |
 
 ---
 
@@ -262,3 +266,126 @@ das duas cópias; uma terceira tela de indicadores nasceria com uma terceira có
 Refatorar, com **Extract Component**: `components/ui/MetricCard.tsx`, ao lado dos outros primitivos
 visuais (`Button`, `Badge`, `Card`), importado pelas duas páginas. O JSX é o mesmo, sem nenhuma mudança
 visual (conferido nos prints do roteiro do navegador). Commit `280210c`.
+
+## E. Status de pedido como texto solto em cinco lugares
+
+### O problema
+
+Os nomes dos status (`"pendente"`, `"confirmado"`, `"cancelado"`...) estavam escritos à mão em
+`services/pedidos.service.js`, `repositories/pedidos.repository.js`, `repositories/recomendacoes.repository.js`
+e `repositories/artesoes.repository.js`. A regra "pedido que conta como venda = tudo menos cancelado"
+aparecia 4 vezes como `{ not: "cancelado" }`, e "aguardando produção = pendente ou confirmado" uma vez,
+como lista literal.
+
+### Impactos
+
+- **Manutenibilidade:** mudar a regra de venda, por exemplo deixar de contar pedidos pendentes, exigiria
+  achar e trocar as 4 cópias. Esquecer uma faria o painel do artesão e a recomendação por popularidade
+  discordarem do total de vendas.
+- **Legibilidade:** `{ not: "cancelado" }` diz como filtrar, não o que se quer. `CONTA_COMO_VENDA` diz.
+- **Confiabilidade:** um erro de digitação, como `"cancelada"`, não dá erro nenhum: o filtro só passa a
+  não excluir nada.
+
+### Decisão e técnica
+
+Refatorar, com **Replace Magic Literal with Symbolic Constant**. O novo `utils/status-pedido.js` concentra
+os nomes, que são os do tipo `status_pedido` do DDL, a tabela de transições `PROXIMOS_STATUS`, que saiu do
+`pedidos.service.js`, e os dois filtros com nome: `CONTA_COMO_VENDA` e `AGUARDANDO_PRODUCAO`. Os
+arquivos passam a importar esses nomes. De quebra, o comentário de `indicadores()` em `artesoes.repository.js`,
+que dizia que a view do banco ainda estava errada, foi atualizado: a view foi corrigida no PR #41.
+
+### Validação
+
+`npm test` num banco criado do zero: 157/157 antes e depois. Os testes de pedidos cobrem as transições e o
+cancelamento com devolução de estoque, e os de painel e recomendação cobrem os dois filtros.
+
+## F. Números mágicos na validação de produto e de avaliação
+
+### O problema
+
+`novoProduto` e `novaAvaliacao`, em `controllers/produtos.controller.js`, tinham os limites escritos
+direto nas condições: `1_000_000`, `100_000`, `300`, `2000`, `150`, `100` três vezes, `1` e `5` da nota,
+`1000` do comentário e `1e-8` na conferência de centavos. O `1000` do comentário aparecia duas vezes, na
+condição e no texto da mensagem de erro.
+
+### Impactos
+
+- **Manutenibilidade:** os mesmos limites estão no `openapi.yaml`. Com os números espalhados, não dava para
+  ver de uma vez quais limites a API aplica nem conferir com o contrato.
+- **Confiabilidade:** a mensagem "no máximo 1000 caracteres" era texto fixo. Mudar o limite na condição e
+  esquecer a mensagem faria a API recusar com uma explicação errada.
+- **Legibilidade:** `1e-8` sozinho não diz por que existe.
+
+### Decisão e técnica
+
+Refatorar, com **Replace Magic Number with Symbolic Constant**. O objeto `LIMITES`, no topo do controller,
+reúne os valores com nome e avisa que o `openapi.yaml` tem os mesmos. As mensagens de erro da nota e do
+comentário passaram a ser montadas a partir das constantes, com o mesmo texto de antes. `TOLERANCIA_CENTAVOS`
+explica o `1e-8` com um exemplo: `133.3 * 100` dá `13330.000000000002`.
+
+### Validação
+
+`npm test` num banco criado do zero: 157/157 antes e depois. Os testes conferem que nota fora de 1 a 5 e
+comentário longo demais continuam dando 400. Os testes não comparam o texto das mensagens, então ele foi
+conferido à parte: as mensagens montadas com as constantes são iguais, caractere por caractere, às de antes.
+
+## G. Regra do frete com números soltos no frontend
+
+### O problema
+
+O frontend calculava o frete em `hooks/useCarrinho.ts` com `subtotal >= 400 ? 0 : 35.9`, e o
+`CartSummary.tsx` escrevia "Frete grátis acima de R$ 400,00" como texto fixo. O backend tem a mesma regra
+em `repositories/pedido.repository.js`, já com constantes com nome. A regra de negócio aparecia em três
+lugares, e em dois deles sem nome.
+
+### Impactos
+
+- **Confiabilidade:** se o valor mínimo mudar no backend e não no frontend, o carrinho mostra um total e o
+  pedido gravado tem outro. Mudar no hook e esquecer o `CartSummary` faz a tela anunciar um limite errado.
+- **Legibilidade:** `35.9` e `400` no meio de uma expressão não dizem o que são.
+
+### Decisão e técnica
+
+Refatorar, com **Extract Function** e **Replace Magic Number with Symbolic Constant**. O novo
+`utils/frete.ts` tem `SUBTOTAL_PARA_FRETE_GRATIS`, `VALOR_FRETE` e `calcularFrete`, com os mesmos nomes
+do backend e um aviso de que as duas pontas precisam mudar juntas. O `useCarrinho` chama `calcularFrete`,
+e o `CartSummary` monta o aviso com `formatCurrency(SUBTOTAL_PARA_FRETE_GRATIS)`.
+
+Não dá para importar o código do backend no frontend, porque são pacotes separados, então a duplicação
+entre as duas pontas continua. O que mudou é que agora ela está nomeada e avisada nos dois lados.
+
+**Observação, sem mudança de comportamento:** o aviso diz "acima de R$ 400,00", mas a regra dá frete
+grátis a partir de R$ 400,00, inclusive. O texto foi mantido porque esta refatoração não muda o que a
+tela mostra. Fica como sugestão trocar por "a partir de".
+
+### Validação
+
+TypeScript sem erros. Na stack completa, com banco novo, API, IA e `next build`, os casos de tela passaram
+151 de 151, incluindo o CT-13, que confere o frete em R$ 399,90, R$ 400,00, R$ 400,10 e 3 × R$ 133,30 no
+carrinho e no checkout, e o CT-11, que confere subtotal e total ao mudar quantidades.
+
+## H. Formatação de moeda refeita no filtro de preço
+
+### O problema
+
+O projeto tem `utils/formatCurrency.ts`, usado em todas as telas que mostram preço. O `ProductFilters.tsx`
+não usava: formatava o preço máximo do filtro com a própria chamada,
+`toLocaleString("pt-BR", { style: "currency", currency: "BRL" })`.
+
+### Impactos
+
+- **Consistência:** uma mudança na forma de mostrar dinheiro, como esconder os centavos ou trocar a moeda
+  de uma vitrine em outro país, valeria em todo o site menos no filtro de preço.
+- **Manutenibilidade:** quem procura onde o preço é formatado acha o `formatCurrency` e não acha esta cópia.
+
+### Decisão e técnica
+
+Refatorar, com **Substitute Algorithm**: a chamada própria foi trocada por `formatCurrency(valores.precoMax)`.
+O resultado é idêntico, porque o `formatCurrency` faz a mesma chamada por dentro. Depois disso, o
+`formatCurrency.ts` ficou como o único lugar do frontend que formata moeda.
+
+### Validação
+
+TypeScript sem erros. Casos de tela 151 de 151 na stack completa, incluindo o CT-17, que usa os filtros do
+catálogo.
+
