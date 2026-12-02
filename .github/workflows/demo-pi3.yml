@@ -92,10 +92,16 @@ jobs:
       - name: OOM Killer com o estressor (64 MB de limite)
         run: |
           # O container termina com 137 quando o kernel o mata: é o resultado esperado.
-          docker compose --profile demo up estressor || true
+          # 1 MB a cada 2 s: no runner cada volta do coletor pelos containers leva vários segundos,
+          # e o ritmo padrão (0,5 s) faria o estressor morrer entre duas leituras.
+          ESTRESSOR_PAUSA_S=2 docker compose --profile demo up estressor || true
           docker inspect --format 'OOMKilled={{.State.OOMKilled}} código={{.State.ExitCode}}' origem-estressor-1 \
             | tee "$EVIDENCIAS/04-estressor.txt"
-          sleep 10  # o coletor lê os containers a cada 3 s
+          # Espera o coletor dar a volta seguinte e registrar o OOM (até 2 minutos).
+          for i in $(seq 1 60); do
+            curl -sf "http://localhost:8080/api/eventos?limite=300" | grep -q "morto pelo OOM Killer" && break
+            sleep 2
+          done
 
       - name: Conferir os alertas e o evento de OOM registrados pelo coletor
         run: |
