@@ -1,4 +1,5 @@
 import { useFiltros } from "@/hooks/useFiltros";
+import { formatCurrency } from "@/utils/formatCurrency";
 
 export interface ValoresFiltro {
   busca: string;
@@ -56,7 +57,7 @@ export default function ProductFilters({ valores, onAlterar }: ProductFiltersPro
         </select>
       </label>
       <label className="block text-xs font-bold uppercase tracking-[.12em] text-[#888]">
-        Preço máximo — {valores.precoMax.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+        Preço máximo — {formatCurrency(valores.precoMax)}
         <input
           type="range"
           min={50}

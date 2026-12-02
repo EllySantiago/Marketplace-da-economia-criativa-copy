@@ -13,6 +13,7 @@ da U2, `frontend/src/` depois da troca da Fake API pela API real.
 | E | Primitive Obsession / Shotgun Surgery | status de pedido como texto solto em `pedidos.service.js` e em 3 repositórios | Refatorar (Replace Magic Literal with Symbolic Constant) |
 | F | Magic Number | limites de validação em `backend/src/controllers/produtos.controller.js` | Refatorar (Replace Magic Number with Symbolic Constant) |
 | G | Magic Number / conhecimento duplicado | regra do frete em `frontend/src/hooks/useCarrinho.ts` e `CartSummary.tsx` | Refatorar (Extract Function + Symbolic Constant) |
+| H | Duplicated Code | formatação de moeda refeita em `frontend/src/components/produto/ProductFilters.tsx` | Refatorar (Substitute Algorithm: usar `formatCurrency`) |
 
 ---
 
@@ -362,4 +363,29 @@ tela mostra. Fica como sugestão trocar por "a partir de".
 TypeScript sem erros. Na stack completa, com banco novo, API, IA e `next build`, os casos de tela passaram
 151 de 151, incluindo o CT-13, que confere o frete em R$ 399,90, R$ 400,00, R$ 400,10 e 3 × R$ 133,30 no
 carrinho e no checkout, e o CT-11, que confere subtotal e total ao mudar quantidades.
+
+## H. Formatação de moeda refeita no filtro de preço
+
+### O problema
+
+O projeto tem `utils/formatCurrency.ts`, usado em todas as telas que mostram preço. O `ProductFilters.tsx`
+não usava: formatava o preço máximo do filtro com a própria chamada,
+`toLocaleString("pt-BR", { style: "currency", currency: "BRL" })`.
+
+### Impactos
+
+- **Consistência:** uma mudança na forma de mostrar dinheiro, como esconder os centavos ou trocar a moeda
+  de uma vitrine em outro país, valeria em todo o site menos no filtro de preço.
+- **Manutenibilidade:** quem procura onde o preço é formatado acha o `formatCurrency` e não acha esta cópia.
+
+### Decisão e técnica
+
+Refatorar, com **Substitute Algorithm**: a chamada própria foi trocada por `formatCurrency(valores.precoMax)`.
+O resultado é idêntico, porque o `formatCurrency` faz a mesma chamada por dentro. Depois disso, o
+`formatCurrency.ts` ficou como o único lugar do frontend que formata moeda.
+
+### Validação
+
+TypeScript sem erros. Casos de tela 151 de 151 na stack completa, incluindo o CT-17, que usa os filtros do
+catálogo.
 
