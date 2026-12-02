@@ -3,6 +3,7 @@
 // ============================================================================
 
 import { prisma } from "../config/prisma.js";
+import { AGUARDANDO_PRODUCAO, CONTA_COMO_VENDA } from "../utils/status-pedido.js";
 
 /** Relações que montam um `Artesao` (ver utils/mapeadores/catalogo.js). */
 const INCLUDE_ARTESAO = {
@@ -38,18 +39,16 @@ export async function mediaDasAvaliacoes(artesaoId) {
 /** Pedidos não cancelados que têm pelo menos um item do artesão. */
 export function totalDeVendas(artesaoId) {
   return prisma.pedido.count({
-    where: { status: { not: "cancelado" }, item_pedido: { some: { artesao_id: BigInt(artesaoId) } } },
+    where: { status: CONTA_COMO_VENDA, item_pedido: { some: { artesao_id: BigInt(artesaoId) } } },
   });
 }
 
 /**
  * Indicadores do painel do artesão (HU13).
  *
- * Calculados aqui, e não pela view vw_indicadores_artesao do DDL, porque a
- * view ainda (1) soma pedidos CANCELADOS no total vendido e (2) só conta como
- * pendente o status 'pendente' — mas desde a U2 todo pedido nasce
- * 'confirmado', então o número seria sempre 0. A correção da view está com a
- * equipe de banco; quando entrar, esta função pode passar a lê-la.
+ * Calculados aqui, com as mesmas regras da view vw_indicadores_artesao
+ * corrigida em sql/05_views_u2.sql: cancelado não conta como venda, e
+ * "pendente" inclui pendente e confirmado.
  */
 export async function indicadores(artesaoId) {
   const artesao = BigInt(artesaoId);
@@ -57,11 +56,11 @@ export async function indicadores(artesaoId) {
   const [vendido, totalPedidos, pedidosPendentes, produtosAtivos] = await Promise.all([
     prisma.item_pedido.aggregate({
       _sum: { subtotal: true },
-      where: { artesao_id: artesao, pedido: { status: { not: "cancelado" } } },
+      where: { artesao_id: artesao, pedido: { status: CONTA_COMO_VENDA } },
     }),
-    prisma.pedido.count({ where: { ...comItemDele, status: { not: "cancelado" } } }),
+    prisma.pedido.count({ where: { ...comItemDele, status: CONTA_COMO_VENDA } }),
     // "Pendente" para o artesão = ainda não começou a produzir (igual à tela do painel).
-    prisma.pedido.count({ where: { ...comItemDele, status: { in: ["pendente", "confirmado"] } } }),
+    prisma.pedido.count({ where: { ...comItemDele, status: AGUARDANDO_PRODUCAO } }),
     prisma.produto.count({ where: { artesao_id: artesao, status: "ativo" } }),
   ]);
   return {

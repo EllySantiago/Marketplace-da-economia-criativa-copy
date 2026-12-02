@@ -10,6 +10,7 @@ da U2, `frontend/src/` depois da troca da Fake API pela API real.
 | B | Duplicated Code | `backend/src/services/checkout-ingenuo.service.js` × `checkout-seguro.service.js` | Não refatorar |
 | C | Duplicated Code | `frontend/src/hooks/*`, `ProductDetails`, `RecomendadosParaVoce`, checkout | Refatorar (Extract Function) |
 | D | Duplicated Code | `MetricCard` em `app/admin/page.tsx` e `app/painel-artesao/page.tsx` | Refatorar (Extract Component) |
+| E | Primitive Obsession / Shotgun Surgery | status de pedido como texto solto em `pedidos.service.js` e em 3 repositórios | Refatorar (Replace Magic Literal with Symbolic Constant) |
 
 ---
 
@@ -262,3 +263,36 @@ das duas cópias; uma terceira tela de indicadores nasceria com uma terceira có
 Refatorar, com **Extract Component**: `components/ui/MetricCard.tsx`, ao lado dos outros primitivos
 visuais (`Button`, `Badge`, `Card`), importado pelas duas páginas. O JSX é o mesmo, sem nenhuma mudança
 visual (conferido nos prints do roteiro do navegador). Commit `280210c`.
+
+## E. Status de pedido como texto solto em cinco lugares
+
+### O problema
+
+Os nomes dos status (`"pendente"`, `"confirmado"`, `"cancelado"`...) estavam escritos à mão em
+`services/pedidos.service.js`, `repositories/pedidos.repository.js`, `repositories/recomendacoes.repository.js`
+e `repositories/artesoes.repository.js`. A regra "pedido que conta como venda = tudo menos cancelado"
+aparecia 4 vezes como `{ not: "cancelado" }`, e "aguardando produção = pendente ou confirmado" uma vez,
+como lista literal.
+
+### Impactos
+
+- **Manutenibilidade:** mudar a regra de venda, por exemplo deixar de contar pedidos pendentes, exigiria
+  achar e trocar as 4 cópias. Esquecer uma faria o painel do artesão e a recomendação por popularidade
+  discordarem do total de vendas.
+- **Legibilidade:** `{ not: "cancelado" }` diz como filtrar, não o que se quer. `CONTA_COMO_VENDA` diz.
+- **Confiabilidade:** um erro de digitação, como `"cancelada"`, não dá erro nenhum: o filtro só passa a
+  não excluir nada.
+
+### Decisão e técnica
+
+Refatorar, com **Replace Magic Literal with Symbolic Constant**. O novo `utils/status-pedido.js` concentra
+os nomes, que são os do tipo `status_pedido` do DDL, a tabela de transições `PROXIMOS_STATUS`, que saiu do
+`pedidos.service.js`, e os dois filtros com nome: `CONTA_COMO_VENDA` e `AGUARDANDO_PRODUCAO`. Os
+arquivos passam a importar esses nomes. De quebra, o comentário de `indicadores()` em `artesoes.repository.js`,
+que dizia que a view do banco ainda estava errada, foi atualizado: a view foi corrigida no PR #41.
+
+### Validação
+
+`npm test` num banco criado do zero: 157/157 antes e depois. Os testes de pedidos cobrem as transições e o
+cancelamento com devolução de estoque, e os de painel e recomendação cobrem os dois filtros.
+

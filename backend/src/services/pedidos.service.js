@@ -12,6 +12,7 @@ import * as pedidosRepository from "../repositories/pedidos.repository.js";
 import * as produtosRepository from "../repositories/produtos.repository.js";
 import * as carrinhoRepository from "../repositories/carrinho.repository.js";
 import { esquecerVitrine } from "./produtos.service.js";
+import { PROXIMOS_STATUS, STATUS } from "../utils/status-pedido.js";
 
 const naoEncontrado = (mensagem) => new ErroApi(404, "NAO_ENCONTRADO", mensagem);
 
@@ -79,16 +80,6 @@ export async function buscarPorCodigo(codigo, usuario) {
   return paraPedido(pedido);
 }
 
-/** Transições permitidas (iguais a obterProximosStatus do frontend). */
-export const PROXIMOS_STATUS = {
-  pendente: ["confirmado", "cancelado"],
-  confirmado: ["em_producao", "cancelado"],
-  em_producao: ["enviado", "cancelado"],
-  enviado: ["entregue"],
-  entregue: [],
-  cancelado: [],
-};
-
 /** Só o artesão com item no pedido muda o status. Cancelar devolve o estoque. */
 export async function atualizarStatus(codigo, novoStatus, usuario) {
   const pedido = await pedidosRepository.buscarPorCodigo(codigo);
@@ -105,6 +96,6 @@ export async function atualizarStatus(codigo, novoStatus, usuario) {
     const atual = (await pedidosRepository.buscarPorCodigo(codigo)).status;
     throw transicaoInvalida(atual);
   }
-  if (novoStatus === "cancelado") esquecerVitrine(); // o estoque voltou
+  if (novoStatus === STATUS.CANCELADO) esquecerVitrine(); // o estoque voltou
   return paraPedido(await pedidosRepository.buscarPorCodigo(codigo));
 }

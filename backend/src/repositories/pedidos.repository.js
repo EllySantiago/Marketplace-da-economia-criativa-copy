@@ -7,6 +7,7 @@
 
 import { prisma } from "../config/prisma.js";
 import { INCLUDE_PRODUTO } from "./produtos.repository.js";
+import { STATUS } from "../utils/status-pedido.js";
 
 /** Relações que montam um `Pedido` (ver utils/mapeadores/pedido.js). */
 const INCLUDE_PEDIDO = {
@@ -52,7 +53,7 @@ export function trocarStatus(pedido, de, para) {
       data: { status: para, atualizado_em: new Date() },
     });
     if (count === 0) return false;
-    if (para === "cancelado") {
+    if (para === STATUS.CANCELADO) {
       const itens = [...pedido.item_pedido].sort((a, b) => (a.produto_id < b.produto_id ? -1 : 1));
       for (const item of itens) {
         await tx.produto.update({
