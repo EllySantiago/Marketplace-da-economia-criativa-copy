@@ -1,0 +1,10 @@
+﻿BEGIN
+DO
+NOTICE:  OK   CHECK preco >= 0 (produto_preco_check)
+NOTICE:  OK   CHECK estoque >= 0 (produto_estoque_check)
+DO
+NOTICE:  OK   FK produto.artesao_id (produto_artesao_id_fkey)
+DO
+NOTICE:  OK   UNIQUE usuario.email (usuario_email_key)
+DO
+ROLLBACK

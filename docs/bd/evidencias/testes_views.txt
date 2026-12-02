@@ -1,0 +1,12 @@
+﻿BEGIN
+DO
+NOTICE:  OK   vw_indicadores_artesao bate com a regra da API
+NOTICE:  OK   vw_indicadores_artesao: artesao so com cancelado mostra 0/0/0
+DO
+NOTICE:  OK   vw_vitrine_produto tem a mesma contagem da consulta direta (95011)
+DO
+NOTICE:  OK   vw_vitrine_produto sem produto repetido
+DO
+DO
+NOTICE:  OK   vw_vitrine_produto so tem produto ativo de artesao aprovado
+ROLLBACK
