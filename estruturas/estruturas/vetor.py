@@ -47,3 +47,28 @@ class Vetor:
 
     def __len__(self) -> int:
         return self._capacidade
+
+    @classmethod
+    def de(cls, valores) -> "Vetor":
+        """Vetor exatamente do tamanho de ``valores``, na mesma ordem. O(n).
+
+        Como ``valores`` pode ser um gerador, que só se percorre uma vez, os
+        valores passam antes por uma ListaEncadeada para saber o tamanho.
+        """
+        from .lista import ListaEncadeada  # import aqui: lista.py não depende do vetor
+
+        lista = ListaEncadeada(valores)
+        if lista.vazia():
+            raise ValueError("não existe vetor de tamanho zero")
+        vetor = cls(len(lista))
+        i = 0
+        for valor in lista:
+            vetor[i] = valor
+            i += 1
+        return vetor
+
+    def __iter__(self):
+        i = 0
+        while i < self._capacidade:
+            yield self._dados[i]
+            i += 1

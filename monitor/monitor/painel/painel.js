@@ -133,13 +133,13 @@ async function buscar(caminho) {
 
 async function atualizar() {
   try {
-    const [coletor, hardware, eventos] = await Promise.all([buscar("coletor"), buscar("nivel/hardware"), buscar("eventos?limite=100")]);
+    const [coletor, hardware, eventos] = await Promise.all([buscar("coletor"), buscar("nivel/hardware"), buscar(`eventos?limite=100&ordem=${$("eventos-ordem").value}`)]);
     desenharColetor(coletor);
     desenharHardware(hardware);
     desenharEventos(eventos, coletor.eventos);
     // Containers e serviços podem ainda não ter a 1ª amostra (404): não derrubam a tela 1.
     await Promise.all([
-      buscar("nivel/containers").then(desenharContainers).catch(() => {}),
+      buscar(`nivel/containers?por=${$("containers-ordem").value}`).then(desenharContainers).catch(() => {}),
       buscar("nivel/servicos").then(desenharServicos).catch(() => {}),
     ]);
   } catch (erro) {
@@ -156,6 +156,9 @@ document.querySelectorAll(".abas button").forEach((botao) => {
     document.querySelectorAll(".aba").forEach((s) => s.classList.toggle("ativa", s.id === `aba-${botao.dataset.aba}`));
   });
 });
+
+// A ordem é feita no coletor, com o merge sort e o quick sort próprios (monitor/ordenar.py).
+["containers-ordem", "eventos-ordem"].forEach((id) => $(id).addEventListener("change", atualizar));
 
 atualizar();
 setInterval(atualizar, INTERVALO_MS);

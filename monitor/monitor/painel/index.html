@@ -70,7 +70,16 @@
 
     <section id="aba-containers" class="aba">
       <article class="cartao">
-        <header><h2>Containers do projeto</h2><span id="containers-resumo" class="nota-topo"></span></header>
+        <header><h2>Containers do projeto</h2><span id="containers-resumo" class="nota-topo"></span>
+          <label class="ordem">ordenar por
+            <select id="containers-ordem">
+              <option value="nome">nome</option>
+              <option value="memoria_percentual">memória (% do limite)</option>
+              <option value="cpu">CPU</option>
+              <option value="reinicios">reinícios</option>
+            </select>
+          </label>
+        </header>
         <div class="tabela-rolagem">
           <table class="tabela">
             <thead><tr>
@@ -87,7 +96,14 @@
     <section id="aba-servicos" class="aba">
       <div id="servicos" class="grade"></div>
       <article class="cartao eventos">
-        <header><h2>Linha do tempo de eventos</h2><span id="eventos-contagem" class="nota-topo"></span></header>
+        <header><h2>Linha do tempo de eventos</h2><span id="eventos-contagem" class="nota-topo"></span>
+          <label class="ordem">ordem
+            <select id="eventos-ordem">
+              <option value="recentes">mais recentes</option>
+              <option value="gravidade">mais graves</option>
+            </select>
+          </label>
+        </header>
         <ol id="eventos" class="linha-do-tempo"><li class="nota">nenhum evento ainda</li></ol>
       </article>
     </section>

@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 
 from .coletor import Coletor
+from .ordenar import containers_ordenados, eventos_por_gravidade
 from .serializar import para_json
 
 coletor = Coletor()
@@ -39,13 +40,27 @@ def situacao_do_coletor():
 
 
 @app.get("/eventos")
-def eventos(limite: int = 100):
-    return para_json(coletor.eventos.recentes(max(1, min(limite, 500))))
+def eventos(limite: int = 100, ordem: str = "recentes"):
+    """``ordem=recentes`` (padrão) ou ``gravidade``: os N mais recentes, reordenados por quick sort."""
+    lista = coletor.eventos.recentes(max(1, min(limite, 500)))
+    if ordem == "gravidade":
+        lista = eventos_por_gravidade(lista)
+    elif ordem != "recentes":
+        raise HTTPException(400, "ordem deve ser 'recentes' ou 'gravidade'")
+    return para_json(lista)
 
 
 @app.get("/nivel/{nivel}")
-def nivel(nivel: str):
+def nivel(nivel: str, por: str | None = None):
+    """``por`` só vale para containers: reordena a última leitura por merge sort (ver ordenar.py)."""
     ultimo = coletor.estado.ultimo(nivel)
     if ultimo is None:
         raise HTTPException(404, f"ainda não há amostras de '{nivel}'")
+    if por is not None:
+        if nivel != "containers":
+            raise HTTPException(400, "o parâmetro 'por' só vale para containers")
+        try:
+            ultimo = containers_ordenados(ultimo, por)
+        except ValueError as erro:
+            raise HTTPException(400, str(erro)) from erro
     return {"ultimo": para_json(ultimo), "historico": para_json(coletor.estado.historico(nivel))}

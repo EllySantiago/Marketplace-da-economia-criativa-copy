@@ -54,7 +54,7 @@ main { padding: 1.25rem 1.5rem 2rem; }
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
 .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 1rem 1.1rem; }
 .cartao.largo { grid-column: 1 / -1; }
-.cartao header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: .6rem; }
+.cartao header { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: baseline; margin-bottom: .6rem; }
 h2 { margin: 0; font-size: 1rem; }
 h3 { margin: .8rem 0 .4rem; font-size: .8rem; color: var(--suave); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .numero { font-variant-numeric: tabular-nums; font-weight: 650; }
@@ -115,3 +115,6 @@ h3 { margin: .8rem 0 .4rem; font-size: .8rem; color: var(--suave); font-weight: 
 .linha-do-tempo .origem { color: var(--suave); }
 .linha-do-tempo li.nota { display: block; }
 .alertas { margin-left: .6rem; }
+
+.ordem { margin-left: auto; font-size: 0.8rem; color: var(--suave); display: inline-flex; gap: 0.4rem; align-items: center; }
+.ordem select { font: inherit; padding: 0.15rem 0.3rem; }

@@ -18,7 +18,10 @@
 | P1 | ✅ Dockerfiles da API e do worker, da IA e do front; `compose.yaml` na raiz com `mem_limit` e healthchecks | `23f17ed` |
 | P2 | ✅ `estruturas/`: Vetor fixo, lista, pilha, fila, fila circular thread-safe, tabela hash e árvore binária de busca, com 32 testes | `f0801e3` |
 | P3 | ✅ `monitor/`: coletor com a thread de hardware e a consumidora sobre a FilaCircular, API do coletor, painel com a tela 1; serviços `coletor` e `painel` no Compose | `0f7b983` |
-| P4 | ✅ threads de containers, pela API do Docker, e de serviços, por health check; eventos e alertas de memória com histerese, OOM, reinícios e quedas, gravados em JSONL; `estressor` para a demonstração de OOM; telas 2 e 3 | este |
+| P4 | ✅ threads de containers, pela API do Docker, e de serviços, por health check; eventos e alertas de memória com histerese, OOM, reinícios e quedas, gravados em JSONL; `estressor` para a demonstração de OOM; telas 2 e 3 | `6ba94b9` |
+| P6 | ✅ insertion, selection, merge e quick sort e buscas sequencial e binária sobre o Vetor; domínio do Origem (`dominio.py`: estoque com hash, árvore por preço e pilha de desfazer, fila de pedidos, saída prioritária) aplicado ao catálogo real (`origem.py`); ordenação dos containers e dos eventos no painel; `benchmark.py`; `docs/pi3/mapa-de-tecnicas.md` e `complexidade.md` | este |
+
+**Validação da P6, em 01/12:** `estruturas/` com 50 testes e `monitor/` com 24, os dois aprovados; o verificador de coleções prontas passa nos módulos novos. Benchmark completo em `estruturas/resultados/benchmark.md`, com a análise em `docs/pi3/complexidade.md`. O módulo de IA não foi alterado: ele é publicado no Render a partir da própria pasta, e importar `estruturas/` mudaria o build na véspera da entrega de Web.
 
 **Validação da P1, em 24/11:** build das 3 imagens; `docker compose up -d` com os 5 serviços no ar, os 4 healthchecks
 `healthy` e nenhum reinício; site em `localhost:3000`; catálogo, login e recomendações com fonte "ia" pelo rewrite
