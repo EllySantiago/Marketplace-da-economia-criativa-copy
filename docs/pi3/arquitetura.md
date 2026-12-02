@@ -59,6 +59,7 @@ flowchart LR
     H["thread hardware<br/>/proc a cada 2 s"] --> B
     K["thread containers<br/>API do Docker a cada 3 s"] --> B
     S["thread serviços<br/>GET de saúde a cada 3 s"] --> B
+    R["thread rede<br/>/proc/1/net/dev a cada 2 s"] --> B
     B[["FilaCircular própria<br/>Lock + Condition"]] --> CO["thread consumidora"]
     CO --> EST["Estado<br/>TabelaHash por nível +<br/>FilaCircular de histórico"]
     CO --> AN["analisador<br/>limiares 80% e 95%,<br/>histerese em 70%"]
@@ -72,13 +73,14 @@ flowchart LR
 - **Memória e OOM:** o analisador compara o uso de cada container com o `mem_limit`. Gera alerta de atenção em 80%, crítico em 95% e um evento de normalização abaixo de 70%, para não piscar perto do limite. Também registra `OOMKilled`, reinícios e quedas de serviço.
 - **Leitura do SO:** o nível 1 vem do `/proc` do host montado em `/host/proc`, sem comandos externos: `/proc/stat` para a CPU, `/proc/meminfo` para a memória, `/proc/[pid]/status` para processos e threads, `/proc/loadavg` e `/proc/uptime`. O disco vem de `statvfs` sobre os pontos de montagem listados em `/proc/1/mounts`, com a raiz do host montada em `/host/root`.
 
-## As três telas do painel
+## As telas do painel
 
 | Tela | O que mostra | De onde vem |
 |---|---|---|
 | 1 · Hardware e SO | CPU por núcleo, memória, disco, processos, threads, carga e tempo ligado | thread de hardware, pelo `/proc` |
 | 2 · Containers | status, health, CPU, memória com uso e limite, reinícios e OOMKilled; ordenável por merge sort | thread de containers, pela API do Docker |
 | 3 · Serviços | health check, tempo de resposta, tempo no ar e a linha do tempo de eventos, que pode ser reordenada por gravidade com quick sort | thread de serviços e registro de eventos |
+| 4 · Rede | tráfego da máquina, vazão, pacotes e perda por interface; latência média, jitter e perda de cada serviço | thread de rede, por `/proc/1/net/dev`, e as últimas checagens de cada serviço |
 
 ## CI
 
