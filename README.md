@@ -1,5 +1,7 @@
 # Origem — Marketplace da Economia Criativa de Pernambuco
 
+[![Testes](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/testes.yml/badge.svg?branch=main)](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/testes.yml) [![Demonstração PI 3](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/demo-pi3.yml/badge.svg?branch=main)](https://github.com/thainapontes/Marketplace-da-economia-criativa/actions/workflows/demo-pi3.yml)
+
 Aplicação web que conecta artesãos e empreendedores criativos de Pernambuco a compradores de
 todo o país. Projeto Integrador do 4º semestre de ADS. O repositório reúne o **site** (Next.js), a
 **API** (Node/Express + PostgreSQL, nascida na entrega de FCCPD com o checkout concorrente e a fila),
