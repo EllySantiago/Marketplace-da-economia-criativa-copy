@@ -41,6 +41,10 @@ const moeda = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "B
 const norm = (s) => String(s).replace(/\s+/g, " ").trim();
 const freteEsperado = (subtotal) => (subtotal === 0 || subtotal >= 400 ? 0 : 35.9);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+// O textarea fica dentro do <label>, e o React grava o texto digitado como conteúdo dele: depois do
+// primeiro preenchimento o rótulo vira "Descrição<texto>" e getByLabel("Descrição", { exact: true })
+// para de achar o campo. Por isso a descrição é localizada pelo começo do rótulo.
+const campoDescricao = (page) => page.locator("label").filter({ hasText: /^\s*Descrição/ }).locator("textarea");
 
 // ------------------------------------------------------------------ resultado
 const linhas = [];
@@ -313,7 +317,7 @@ await caso("CT-06", "artesão pendente e seus produtos não aparecem na vitrine 
   // O artesão pendente já pode montar o catálogo.
   await page.getByRole("button", { name: "Adicionar Produto" }).click();
   await page.getByLabel("Título", { exact: true }).fill(nomeProduto);
-  await page.getByLabel("Descrição", { exact: true }).fill("Produto de teste de um artesão ainda não aprovado.");
+  await campoDescricao(page).fill("Produto de teste de um artesão ainda não aprovado.");
   await page.getByLabel("Preço (R$)").fill("80");
   await page.getByLabel("Estoque", { exact: true }).fill("2");
   const criado = page.waitForResponse((r) => r.url().endsWith("/api/produtos") && r.request().method() === "POST");
@@ -596,7 +600,7 @@ await caso("CT-15", "produto criado no painel aparece na vitrine; estoque 0 vira
   await page.goto(`${BASE}/painel-artesao`);
   await page.getByRole("button", { name: "Adicionar Produto" }).click();
   await page.getByLabel("Título", { exact: true }).fill(nome);
-  await page.getByLabel("Descrição", { exact: true }).fill("Produto do CT-15, criado pelo painel e conferido na vitrine.");
+  await campoDescricao(page).fill("Produto do CT-15, criado pelo painel e conferido na vitrine.");
   await page.getByLabel("Preço (R$)").fill("55");
   await page.getByLabel("Estoque", { exact: true }).fill("5");
   const criado = page.waitForResponse((r) => r.url().endsWith("/api/produtos") && r.request().method() === "POST");
@@ -658,7 +662,7 @@ await caso("CT-16", "formulário de produto recusa dados inválidos", async ({ m
 
   const preencher = async ({ nome, preco, estoque = "1" }) => {
     await page.getByLabel("Título", { exact: true }).fill(nome);
-    await page.getByLabel("Descrição", { exact: true }).fill("Texto válido para o teste do formulário.");
+    await campoDescricao(page).fill("Texto válido para o teste do formulário.");
     await definirNumero(page.getByLabel("Preço (R$)"), preco);
     await definirNumero(page.getByLabel("Estoque", { exact: true }), estoque);
   };

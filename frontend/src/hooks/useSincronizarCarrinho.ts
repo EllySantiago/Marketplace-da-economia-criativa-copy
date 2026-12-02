@@ -37,13 +37,42 @@ export function useSincronizarCarrinho() {
     if (compradorId === null) return;
     let ativo = true;
     let espera: ReturnType<typeof setTimeout> | undefined;
-    let pararDeOuvir: (() => void) | undefined;
+    // Enquanto a primeira sincronização está no ar, uma mudança feita na tela (ex.: "Remover" logo
+    // depois de a página abrir) não pode ser apagada pela resposta do servidor nem ficar sem salvar.
+    let iniciando = true;
+    let mudouNoInicio = false;
+    let aplicandoDoServidor = false;
     const { substituirItens } = useCartStore.getState();
+
+    function aplicar(itens: ItemCarrinho[]) {
+      aplicandoDoServidor = true;
+      substituirItens(itens);
+      aplicandoDoServidor = false;
+    }
 
     /** Se o servidor recusar (ex.: produto saiu da vitrine), volta ao que está salvo nele. */
     function ressincronizar() {
-      carrinhoService.obter().then((itens) => ativo && substituirItens(itens)).catch(() => undefined);
+      carrinhoService.obter().then((itens) => ativo && aplicar(itens)).catch(() => undefined);
     }
+
+    function agendarSalvar() {
+      clearTimeout(espera);
+      espera = setTimeout(() => {
+        // Saiu da conta nesse meio-tempo: não salva (o carrinho limpo na saída não é do servidor).
+        if (useAuthStore.getState().usuario?.id !== compradorId) return;
+        carrinhoService.salvar(useCartStore.getState().itens).catch(ressincronizar);
+      }, ESPERA_MS);
+    }
+
+    // Ouve desde o começo, e não só depois da primeira sincronização.
+    const pararDeOuvir = useCartStore.subscribe((estado, anterior) => {
+      if (estado.itens === anterior.itens || aplicandoDoServidor) return;
+      if (iniciando) {
+        mudouNoInicio = true;
+        return;
+      }
+      agendarSalvar();
+    });
 
     async function iniciar() {
       try {
@@ -53,28 +82,22 @@ export function useSincronizarCarrinho() {
         const juntos = juntar(locais, doServidor);
         const salvos = locais.length > 0 ? await carrinhoService.salvar(juntos) : doServidor;
         if (!ativo) return;
-        substituirItens(salvos);
+        if (!mudouNoInicio) aplicar(salvos);
       } catch {
         if (!ativo) return;
-        ressincronizar();
+        if (!mudouNoInicio) ressincronizar();
+      } finally {
+        iniciando = false;
       }
-
-      pararDeOuvir = useCartStore.subscribe((estado, anterior) => {
-        if (estado.itens === anterior.itens) return;
-        clearTimeout(espera);
-        espera = setTimeout(() => {
-          // Saiu da conta nesse meio-tempo: não salva (o carrinho limpo na saída não é do servidor).
-          if (useAuthStore.getState().usuario?.id !== compradorId) return;
-          carrinhoService.salvar(useCartStore.getState().itens).catch(ressincronizar);
-        }, ESPERA_MS);
-      });
+      // A pessoa mexeu no carrinho durante a sincronização: vale o que está na tela, que é salvo agora.
+      if (ativo && mudouNoInicio) agendarSalvar();
     }
 
     iniciar();
     return () => {
       ativo = false;
       clearTimeout(espera);
-      pararDeOuvir?.();
+      pararDeOuvir();
     };
   }, [compradorId]);
 }
