@@ -80,6 +80,28 @@ ver o teste falhar), reexecutou a bateria do FCCPD U1 a cada etapa e redigiu os 
 e as atualizações do Plano de Testes. A ordem das etapas, as escolhas de stack (Prisma, cookie,
 carrinho no banco, cache em memória) e o merge de cada pull request foram decisões da equipe.
 
+Também com o Claude Code, na U2: as funções de acesso do módulo de IA aos dados do Postgres
+(`ia-recomendacao/dados.py`), com o retrato JSON para o banco fora do ar e os testes delas, e a Parte 2
+do FCCPD ([`fccpd-u2/`](../fccpd-u2/RELATORIO.md)): o lote paralelo de recomendações, o gerador de
+carga, o benchmark, a coleta das evidências e o relatório. Os números do relatório saíram de
+execuções reais, conferidas pela equipe.
+
+Ainda com o Claude Code, para o Projeto Final de IA (U2): o log de uso dos dados
+(`ia-recomendacao/uso.py`), o resumo do log com as respostas (a), (b) e (c) (`resumo.py`), a análise de
+sentimento e a classificação por regra (`sentimento.py`, `classificador.py`), as métricas dos três
+modelos e a interpretação delas (`metricas.py`, `METRICAS.md`), os conjuntos rotulados (textos fictícios
+e rótulos propostos pela IA e revisados pela equipe) e o README do módulo. As regras foram congeladas
+num commit antes de escrever os conjuntos de teste, para as métricas não serem otimistas.
+
+Ainda com o Claude Code, no fechamento da Web (U2): o repasse do sentimento e da classificação pela API
+(etapa E.6, `backend/src/services/analises.service.js`, com testes que sobem uma IA falsa), a troca da
+Fake API do frontend pelo backend real (etapa G: `apiFetch`, sessão por cookie, carrinho sincronizado
+com o servidor, painéis e as telas de sentimento e classificação), o roteiro de teste no navegador
+(`evidencias-u2/roteiro-navegador.mjs`, que achou dois defeitos corrigidos antes do PR), o script de
+coleta das evidências da U2 e a reescrita do README e de `docs/arquitetura.md`. A etapa G era da
+integrante de frontend; a decisão de o Everton assumi-la, pela falta de prazo, foi da equipe, assim
+como a revisão e o merge de cada pull request.
+
 ## 5.1. Claude (Anthropic), no chat — banco de dados da Unidade 2 (BD)
 
 Na frente de Modelagem e Projeto de Banco de Dados da U2, o **Claude**, usado pelo chat (e não pelo

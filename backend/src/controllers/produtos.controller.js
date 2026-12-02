@@ -3,6 +3,7 @@
 // ============================================================================
 
 import * as produtosService from "../services/produtos.service.js";
+import * as analisesService from "../services/analises.service.js";
 import { idDaUrl, invalido, exigirCorpo, texto } from "../utils/validacao.js";
 
 /** Valor de filtro da query string: ausente, vazio ou "Todas" = sem filtro. */
@@ -41,6 +42,29 @@ export async function listarAvaliacoes(req, res) {
   res.json(await produtosService.listarAvaliacoes(idDaUrl(req.params.id, "Produto"), req.usuario));
 }
 
+export async function sentimento(req, res) {
+  res.json(await analisesService.sentimentoDoProduto(idDaUrl(req.params.id, "Produto"), req.usuario));
+}
+
+/** Corpo { nota: 1 a 5, comentario?: texto até 1000 caracteres }. */
+function novaAvaliacao(corpo) {
+  exigirCorpo(corpo);
+  if (!Number.isInteger(corpo.nota) || corpo.nota < 1 || corpo.nota > 5) {
+    throw invalido("A nota precisa ser um número inteiro de 1 a 5.");
+  }
+  if (corpo.comentario !== undefined && typeof corpo.comentario !== "string") {
+    throw invalido("O comentário precisa ser um texto.");
+  }
+  const comentario = (corpo.comentario ?? "").trim();
+  if (comentario.length > 1000) throw invalido("O comentário aceita no máximo 1000 caracteres.");
+  return { nota: corpo.nota, comentario };
+}
+
+export async function criarAvaliacao(req, res) {
+  const id = idDaUrl(req.params.id, "Produto");
+  res.status(201).json(await produtosService.criarAvaliacao(id, novaAvaliacao(req.body), req.usuario));
+}
+
 /**
  * Corpo de NovoProduto (frontend/src/types/produto.ts):
  * { nome, descricao, preco, estoque, categoria, tecnica, regiao, imagem, artesaoId? }
@@ -52,7 +76,11 @@ function novoProduto(corpo) {
   if (typeof preco !== "number" || !Number.isFinite(preco) || preco <= 0 || preco > 1_000_000) {
     throw invalido("O preço precisa ser um número maior que zero.");
   }
-  if (Math.round(preco * 100) !== preco * 100) throw invalido("O preço aceita no máximo 2 casas decimais.");
+  // Evita rejeitar valores monetários válidos (ex.: 133.3) por imprecisão binária.
+  const centavos = preco * 100;
+  if (Math.abs(centavos - Math.round(centavos)) > 1e-8) {
+    throw invalido("O preço aceita no máximo 2 casas decimais.");
+  }
   if (!Number.isInteger(corpo.estoque) || corpo.estoque < 0 || corpo.estoque > 100_000) {
     throw invalido("O estoque precisa ser um número inteiro, zero ou maior.");
   }
