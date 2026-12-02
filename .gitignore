@@ -6,3 +6,6 @@ node_modules/
 !.env.example
 .DS_Store
 *.tsbuildinfo
+
+# PI 3: o benchmark rápido é da CI; o completo (benchmark.md) é versionado
+estruturas/resultados/benchmark-rapido.md
