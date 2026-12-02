@@ -8,6 +8,8 @@
 #   fccpd          concorrência, deadlock e fila  (CT-01, CT-03, CT-27, CT-28)
 #   e2e            sobe API + IA + site; roda casos.sh, casos-de-tela.mjs e o roteiro Playwright
 #   e2e-publicado  só manual: roteiro Playwright contra o site publicado
+#   pi3            PI 3: estruturas, monitor, monitor.sh, demonstrações e benchmark rápido
+#   compose        PI 3: docker compose build do compose.yaml da raiz
 #
 # Mapa CT -> job: docs/automacao-de-testes.md
 # =============================================================================
@@ -404,3 +406,69 @@ jobs:
         with:
           name: e2e-publicado
           path: prints-publicado/
+
+  # ---------------------------------------------------------------------------
+  # PI 3 (AED + Infraestrutura de Software): estruturas próprias, monitor,
+  # demonstrações de concorrência e build das imagens do compose.yaml da raiz.
+  # ---------------------------------------------------------------------------
+  pi3:
+    name: PI 3 · estruturas, monitor e demonstrações
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            estruturas/uv.lock
+            monitor/uv.lock
+
+      - name: Estruturas de dados, ordenação e busca (unittest)
+        working-directory: estruturas
+        run: |
+          uv sync --frozen
+          uv run python -m unittest discover -s testes -v
+
+      - name: Monitor, Prática 1 e demonstrações (unittest)
+        working-directory: monitor
+        run: |
+          uv sync --frozen
+          bash -n pratica1/monitor.sh
+          uv run python -m unittest discover -s testes -v
+
+      - name: Demonstrações (race condition e produtor–consumidor)
+        working-directory: monitor
+        run: |
+          uv run python demos/race_condition.py 50 10 3 | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run python demos/produtor_consumidor.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Benchmark rápido (1 mil e 5 mil itens)
+        working-directory: estruturas
+        run: |
+          uv run python benchmark.py --rapido
+          cat resultados/benchmark-rapido.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar o benchmark
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi3-benchmark-rapido
+          path: estruturas/resultados/benchmark-rapido.md
+
+  compose:
+    name: PI 3 · build das imagens do compose.yaml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir e construir as imagens
+        run: |
+          docker compose config --quiet
+          docker compose build
+          docker compose config --services | tee -a "$GITHUB_STEP_SUMMARY"
