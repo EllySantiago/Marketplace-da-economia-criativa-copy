@@ -348,6 +348,41 @@ Arquitetura em serviços (API, worker com fila, módulo de IA, lote e banco), lo
 paralelo com `ProcessPoolExecutor` e benchmark sequencial × paralelo (até 4,6× com 8 processos).
 Relatório, comandos e evidências em [`fccpd-u2/RELATORIO.md`](fccpd-u2/RELATORIO.md).
 
+## PI 3 — AED e Infraestrutura de Software
+
+O Origem é a aplicação monitorada do Projeto Integrador do 3º período. Sobre ele ficam as estruturas de dados, a ordenação e a busca próprias (AED) e um monitor com coletor em threads e painel em três níveis (Infraestrutura de Software), tudo em containers e testado na CI.
+
+Arquitetura, com diagrama: [`docs/pi3/arquitetura.md`](docs/pi3/arquitetura.md) · mapa de técnicas: [`docs/pi3/mapa-de-tecnicas.md`](docs/pi3/mapa-de-tecnicas.md) · análise de complexidade: [`docs/pi3/complexidade.md`](docs/pi3/complexidade.md) · plano e andamento: [`docs/plano-pi3-aed-infra.md`](docs/plano-pi3-aed-infra.md).
+
+### Stack e por quê
+
+| Parte | Escolha | Por quê |
+|---|---|---|
+| Linguagem do PI 3 | Python 3.13, com `uv` | É a linguagem do módulo de IA do Origem, então a equipe já usa. Permite criar threads com `threading.Lock` e `threading.Condition` e ler o `/proc` sem bibliotecas. A GIL não atrapalha o coletor, que passa o tempo esperando E/S |
+| Estruturas de dados | pacote próprio em `estruturas/`, sem coleções prontas | Exigência de AED. A base de acesso por índice é um `Vetor` de tamanho fixo feito com `ctypes`, no lugar da `list` do Python. Um teste lê o código-fonte e falha se aparecer `list`, `dict`, `set`, `sorted` ou `collections` |
+| Backend monitorado | Node.js, Express e PostgreSQL | É o backend do Origem, definido com as disciplinas de Web e de Banco de Dados |
+| Coletor e painel | FastAPI, com HTML, CSS e JavaScript sem framework no painel | FastAPI dá a API HTTP do coletor em poucas linhas. O painel só desenha tabelas e barras, e não precisa de build |
+| Containers | Docker Compose, compatível com Podman | Um `compose.yaml` sobe o Origem, o coletor e o painel juntos. Todo serviço tem `mem_limit`, que é a base dos alertas de memória e da demonstração do OOM Killer |
+| Testes | `unittest` da biblioteca padrão e o `TestClient` do FastAPI | Sem dependências extras. As rotas do coletor são testadas sem subir as threads |
+| CI | GitHub Actions, no `.github/workflows/testes.yml` | É onde já rodam os testes do Origem. Os jobs `pi3` e `compose` acrescentam os testes do PI 3 e o build de todas as imagens |
+
+### Como rodar
+
+```bash
+docker compose up -d --build                 # Origem + coletor + painel; no Podman: DOCKER_BUILDKIT=0 antes
+# site em http://localhost:3000 · painel do monitor em http://localhost:8080
+docker compose --profile demo up estressor   # demonstração do OOM Killer
+
+cd estruturas && uv run python -m unittest discover -s testes   # estruturas, ordenação, busca e domínio
+uv run python -m estruturas.origem                               # as estruturas aplicadas ao catálogo real
+uv run python benchmark.py                                       # benchmark completo, ~3 min
+
+cd monitor && uv run python -m unittest discover -s testes       # coletor, painel, Prática 1 e demonstrações
+./pratica1/monitor.sh 2 5                                         # Prática 1: 5 amostras, uma a cada 2 s
+uv run python demos/race_condition.py                             # race condition: o erro e a correção
+uv run python demos/produtor_consumidor.py                        # produtor–consumidor com a FilaCircular
+```
+
 ## Estrutura do repositório
 
 ```
@@ -358,6 +393,9 @@ ia-recomendacao/ módulo de IA em BentoML (recomendação, sentimento, classific
 fccpd-u2/        FCCPD U2: lote paralelo, benchmark, relatório e evidências
 evidencias/      evidências da U1 de FCCPD (concorrência e fila)
 evidencias-u2/   evidências da U2 de Web (banco, recomendação, assíncrono, navegador)
+estruturas/      PI 3 · AED: estruturas, ordenação, busca e domínio do Origem, benchmark e testes
+monitor/         PI 3 · Infra: coletor em threads, painel em 3 níveis, pratica1/monitor.sh e demos/
+compose.yaml     PI 3: Origem completo + coletor + painel em containers
 RELATORIO.md     relatório da U1 de FCCPD
 render.yaml      configuração do Render (API e IA)
 docs/
@@ -366,6 +404,7 @@ docs/
   deploy.md        passo a passo do deploy
   plano-u2.md      plano de implementação da U2
   uso-de-ia.md     registro do uso de IA generativa
+  pi3/             arquitetura, mapa de técnicas e análise de complexidade do PI 3
   refatoracao/     desafio de code smells (Requisitos)
   sdd/             SDD oficial do módulo de recomendação
   Origem_DDL.md    modelagem do banco de dados
