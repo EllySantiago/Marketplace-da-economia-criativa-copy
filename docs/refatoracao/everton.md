@@ -11,6 +11,7 @@ da U2, `frontend/src/` depois da troca da Fake API pela API real.
 | C | Duplicated Code | `frontend/src/hooks/*`, `ProductDetails`, `RecomendadosParaVoce`, checkout | Refatorar (Extract Function) |
 | D | Duplicated Code | `MetricCard` em `app/admin/page.tsx` e `app/painel-artesao/page.tsx` | Refatorar (Extract Component) |
 | E | Primitive Obsession / Shotgun Surgery | status de pedido como texto solto em `pedidos.service.js` e em 3 repositórios | Refatorar (Replace Magic Literal with Symbolic Constant) |
+| F | Magic Number | limites de validação em `backend/src/controllers/produtos.controller.js` | Refatorar (Replace Magic Number with Symbolic Constant) |
 
 ---
 
@@ -295,4 +296,34 @@ que dizia que a view do banco ainda estava errada, foi atualizado: a view foi co
 
 `npm test` num banco criado do zero: 157/157 antes e depois. Os testes de pedidos cobrem as transições e o
 cancelamento com devolução de estoque, e os de painel e recomendação cobrem os dois filtros.
+
+## F. Números mágicos na validação de produto e de avaliação
+
+### O problema
+
+`novoProduto` e `novaAvaliacao`, em `controllers/produtos.controller.js`, tinham os limites escritos
+direto nas condições: `1_000_000`, `100_000`, `300`, `2000`, `150`, `100` três vezes, `1` e `5` da nota,
+`1000` do comentário e `1e-8` na conferência de centavos. O `1000` do comentário aparecia duas vezes, na
+condição e no texto da mensagem de erro.
+
+### Impactos
+
+- **Manutenibilidade:** os mesmos limites estão no `openapi.yaml`. Com os números espalhados, não dava para
+  ver de uma vez quais limites a API aplica nem conferir com o contrato.
+- **Confiabilidade:** a mensagem "no máximo 1000 caracteres" era texto fixo. Mudar o limite na condição e
+  esquecer a mensagem faria a API recusar com uma explicação errada.
+- **Legibilidade:** `1e-8` sozinho não diz por que existe.
+
+### Decisão e técnica
+
+Refatorar, com **Replace Magic Number with Symbolic Constant**. O objeto `LIMITES`, no topo do controller,
+reúne os valores com nome e avisa que o `openapi.yaml` tem os mesmos. As mensagens de erro da nota e do
+comentário passaram a ser montadas a partir das constantes, com o mesmo texto de antes. `TOLERANCIA_CENTAVOS`
+explica o `1e-8` com um exemplo: `133.3 * 100` dá `13330.000000000002`.
+
+### Validação
+
+`npm test` num banco criado do zero: 157/157 antes e depois. Os testes conferem que nota fora de 1 a 5 e
+comentário longo demais continuam dando 400. Os testes não comparam o texto das mensagens, então ele foi
+conferido à parte: as mensagens montadas com as constantes são iguais, caractere por caractere, às de antes.
 
