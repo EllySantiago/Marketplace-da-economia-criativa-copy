@@ -76,7 +76,11 @@ function novoProduto(corpo) {
   if (typeof preco !== "number" || !Number.isFinite(preco) || preco <= 0 || preco > 1_000_000) {
     throw invalido("O preço precisa ser um número maior que zero.");
   }
-  if (Math.round(preco * 100) !== preco * 100) throw invalido("O preço aceita no máximo 2 casas decimais.");
+  // Evita rejeitar valores monetários válidos (ex.: 133.3) por imprecisão binária.
+  const centavos = preco * 100;
+  if (Math.abs(centavos - Math.round(centavos)) > 1e-8) {
+    throw invalido("O preço aceita no máximo 2 casas decimais.");
+  }
   if (!Number.isInteger(corpo.estoque) || corpo.estoque < 0 || corpo.estoque > 100_000) {
     throw invalido("O estoque precisa ser um número inteiro, zero ou maior.");
   }

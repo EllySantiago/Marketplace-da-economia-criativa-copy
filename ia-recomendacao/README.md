@@ -2,6 +2,9 @@
 
 Projeto Final de IA Aplicada (U2), do grupo **Origem**, turma de ADS do 4º período, 2026.2.
 
+**Integrantes:** Everton Nunes Batista, Drielly Santiago, Thainá Pontes da Silva, Ana Beatriz
+Lopes e Dilvanir Aline.
+
 O módulo é um serviço HTTP (BentoML com uma app FastAPI em `/api`, na porta 3001) que o
 marketplace Origem consome. Ele faz três coisas, todas por **regra simples, sem treinar
 modelo**:
@@ -44,9 +47,19 @@ Deixe o `just serve` aberto e use outro terminal para o resto. Quando aparecer
 `Starting production HTTP BentoServer`, o serviço está no ar. A documentação interativa das
 rotas fica em <http://127.0.0.1:3001/api/docs>.
 
-> **Banco em outro endereço?** Defina `DATABASE_URL` (padrão
-> `postgres://origem:origem@localhost:5434/origem`). **Sem banco nenhum**, o módulo funciona
-> do mesmo jeito lendo o retrato `dados/catalogo.json` (é o caso difícil 6, abaixo).
+> **Porta 5434 ocupada?** Se o `docker compose up -d` reclamar de `port is already allocated`
+> (outro PostgreSQL na máquina), suba o banco em outra porta e aponte o módulo para ela:
+>
+> ```bash
+> ORIGEM_DB_PORTA=5440 docker compose up -d                                   # em backend/
+> export DATABASE_URL=postgres://origem:origem@localhost:5440/origem          # antes do just serve
+> ```
+>
+> O mesmo `DATABASE_URL` serve para um banco em qualquer outro endereço (padrão
+> `postgres://origem:origem@localhost:5434/origem`). Para os comandos `psql` da seção 3, o
+> `docker compose exec` não muda. **Sem banco nenhum**, o módulo funciona do mesmo jeito
+> lendo o retrato `dados/catalogo.json` (é o caso difícil 6, abaixo), mas aí a experiência
+> de mudar um dado não se aplica.
 
 Para conferir tudo de uma vez, há dois atalhos. `just testes` (= `bash testes/casos.sh`) roda
 10 casos HTTP com o serviço no ar e mostra OK ou FALHOU. `just testes-dados` roda os 39 testes
@@ -210,14 +223,14 @@ As três chamadas geram 8 linhas. Tirando o campo `duracao_ms`, e com outra data
 ficam assim:
 
 ```json
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "buscar_produto", "quem_chamou": "api", "parametros": {"produto_id": 1}, "fonte": "banco", "resultado": "sucesso", "registros": 1, "ids": [1]}
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "listar_produtos", "quem_chamou": "api", "parametros": {}, "fonte": "banco", "resultado": "sucesso", "registros": 13}
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "recomendar_por_produto", "quem_chamou": "api", "parametros": {"produto_id": 1, "limite": 4}, "fonte": "banco", "resultado": "sucesso", "registros": 4, "ids": [5, 9, 3, 11]}
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "historico_do_usuario", "quem_chamou": "api", "parametros": {"usuario_id": 13}, "fonte": "banco", "resultado": "sucesso", "registros": 0, "ids": []}
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "listar_produtos", "quem_chamou": "api", "parametros": {}, "fonte": "banco", "resultado": "sucesso", "registros": 13}
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "recomendar_por_usuario", "quem_chamou": "api", "parametros": {"usuario_id": 13, "limite": 5}, "fonte": "banco", "resultado": "sucesso", "registros": 5, "ids": [3, 11, 4, 1, 2]}
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "buscar_produto", "quem_chamou": "api", "parametros": {"produto_id": 999}, "fonte": "banco", "resultado": "nao-encontrado", "registros": 0}
-{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "recomendar_por_produto", "quem_chamou": "api", "parametros": {"produto_id": 999, "limite": 4}, "fonte": "banco", "resultado": "nao-encontrado", "registros": 0}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "buscar_produto", "quem_chamou": "api", "rota": "GET /api/produtos/{produto_id}/recomendados", "parametros": {"produto_id": 1}, "fonte": "banco", "resultado": "sucesso", "registros": 1, "ids": [1]}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "listar_produtos", "quem_chamou": "api", "rota": "GET /api/produtos/{produto_id}/recomendados", "parametros": {}, "fonte": "banco", "resultado": "sucesso", "registros": 13}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "recomendar_por_produto", "quem_chamou": "api", "rota": "GET /api/produtos/{produto_id}/recomendados", "parametros": {"produto_id": 1, "limite": 4}, "fonte": "banco", "resultado": "sucesso", "registros": 4, "ids": [5, 9, 3, 11]}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "historico_do_usuario", "quem_chamou": "api", "rota": "GET /api/usuarios/{usuario_id}/recomendados", "parametros": {"usuario_id": 13}, "fonte": "banco", "resultado": "sucesso", "registros": 0, "ids": []}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "listar_produtos", "quem_chamou": "api", "rota": "GET /api/usuarios/{usuario_id}/recomendados", "parametros": {}, "fonte": "banco", "resultado": "sucesso", "registros": 13}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "recomendar_por_usuario", "quem_chamou": "api", "rota": "GET /api/usuarios/{usuario_id}/recomendados", "parametros": {"usuario_id": 13, "limite": 5}, "fonte": "banco", "resultado": "sucesso", "registros": 5, "ids": [3, 11, 4, 1, 2]}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "buscar_produto", "quem_chamou": "api", "rota": "GET /api/produtos/{produto_id}/recomendados", "parametros": {"produto_id": 999}, "fonte": "banco", "resultado": "nao-encontrado", "registros": 0}
+{"data_hora": "2026-11-21T09:57:26-03:00", "funcao": "recomendar_por_produto", "quem_chamou": "api", "rota": "GET /api/produtos/{produto_id}/recomendados", "parametros": {"produto_id": 999, "limite": 4}, "fonte": "banco", "resultado": "nao-encontrado", "registros": 0}
 ```
 
 **Três linhas que mostram o uso dos dados:**
@@ -234,6 +247,7 @@ ficam assim:
 | `data_hora` | quando a função foi chamada (hora local, com fuso) |
 | `funcao` | nome da função de dados ou da rota |
 | `quem_chamou` | `frontend`, `backend`, `teste`, `lote`, `script` ou `api` (chamada direta, sem identificação). Vem do header `X-Origem-Chamador` ou da variável `ORIGEM_CHAMADOR` |
+| `rota` | a rota ou ferramenta que fez a chamada: a rota HTTP, como `GET /api/produtos/{produto_id}/recomendados`, ou o nome do script, como `lote.py`. Fora do serviço, pode ser definida pela variável `ORIGEM_ROTA` |
 | `parametros` | os argumentos da função, **só ids e números**: nenhum nome, e-mail ou texto livre |
 | `fonte` | `banco` ou `retrato` (quando o banco estava fora do ar) |
 | `resultado` | `sucesso`, `nao-encontrado` ou `erro` |
@@ -242,7 +256,7 @@ ficam assim:
 | `erro` | tipo e motivo do erro, só quando `resultado` = `erro` |
 | `duracao_ms` | quanto tempo a chamada levou |
 
-O arquivo [`exemplos/uso_dados.jsonl`](exemplos/uso_dados.jsonl) é um log completo, gerado com
+O arquivo [`exemplos/uso_dados.jsonl`](exemplos/uso_dados.jsonl) foi gravado em 21/11, antes de o campo `rota` existir, e por isso não o traz; o resto é igual. É um log completo, gerado com
 as três chamadas acima, `just testes`, uma chamada de sentimento, uma de classificação, o lote
 do FCCPD e uma leitura com o banco desligado. É dele que saem as respostas da seção 6.
 

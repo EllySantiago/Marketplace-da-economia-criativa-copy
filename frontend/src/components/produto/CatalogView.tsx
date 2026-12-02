@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useProdutos } from "@/hooks/useProdutos";
 import ProductCard from "./ProductCard";
@@ -12,6 +12,14 @@ import EmptyState from "@/components/feedback/EmptyState";
 export default function CatalogView() {
   const searchParams = useSearchParams();
   const [valores, setValores] = useState<ValoresFiltro>({ ...FILTRO_PADRAO, busca: searchParams.get("busca") ?? "" });
+
+  // A busca pode mudar de /produtos?busca=a para /produtos?busca=b sem
+  // desmontar a página. Sincroniza o campo e a consulta com a URL atual.
+  const buscaDaUrl = searchParams.get("busca") ?? "";
+  useEffect(() => {
+    setValores((atuais) => (atuais.busca === buscaDaUrl ? atuais : { ...atuais, busca: buscaDaUrl }));
+  }, [buscaDaUrl]);
+
   const [ordem, setOrdem] = useState<"destaque" | "menor-preco" | "maior-preco">("destaque");
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
 
