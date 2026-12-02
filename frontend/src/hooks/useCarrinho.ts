@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useCartStore } from "@/store/cartStore";
+import { calcularFrete } from "@/utils/frete";
 
 /** Camada de acesso ao carrinho: expõe os itens já com totais calculados e as ações do store. */
 export function useCarrinho() {
@@ -14,7 +15,7 @@ export function useCarrinho() {
   const { subtotal, quantidadeTotal, frete, total } = useMemo(() => {
     const subtotalCalculado = itens.reduce((soma, item) => soma + item.produto.preco * item.quantidade, 0);
     const quantidade = itens.reduce((soma, item) => soma + item.quantidade, 0);
-    const freteCalculado = subtotalCalculado === 0 || subtotalCalculado >= 400 ? 0 : 35.9;
+    const freteCalculado = calcularFrete(subtotalCalculado);
     return {
       subtotal: subtotalCalculado,
       quantidadeTotal: quantidade,

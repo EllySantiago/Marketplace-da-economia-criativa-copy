@@ -12,6 +12,7 @@ da U2, `frontend/src/` depois da troca da Fake API pela API real.
 | D | Duplicated Code | `MetricCard` em `app/admin/page.tsx` e `app/painel-artesao/page.tsx` | Refatorar (Extract Component) |
 | E | Primitive Obsession / Shotgun Surgery | status de pedido como texto solto em `pedidos.service.js` e em 3 repositórios | Refatorar (Replace Magic Literal with Symbolic Constant) |
 | F | Magic Number | limites de validação em `backend/src/controllers/produtos.controller.js` | Refatorar (Replace Magic Number with Symbolic Constant) |
+| G | Magic Number / conhecimento duplicado | regra do frete em `frontend/src/hooks/useCarrinho.ts` e `CartSummary.tsx` | Refatorar (Extract Function + Symbolic Constant) |
 
 ---
 
@@ -326,4 +327,39 @@ explica o `1e-8` com um exemplo: `133.3 * 100` dá `13330.000000000002`.
 `npm test` num banco criado do zero: 157/157 antes e depois. Os testes conferem que nota fora de 1 a 5 e
 comentário longo demais continuam dando 400. Os testes não comparam o texto das mensagens, então ele foi
 conferido à parte: as mensagens montadas com as constantes são iguais, caractere por caractere, às de antes.
+
+## G. Regra do frete com números soltos no frontend
+
+### O problema
+
+O frontend calculava o frete em `hooks/useCarrinho.ts` com `subtotal >= 400 ? 0 : 35.9`, e o
+`CartSummary.tsx` escrevia "Frete grátis acima de R$ 400,00" como texto fixo. O backend tem a mesma regra
+em `repositories/pedido.repository.js`, já com constantes com nome. A regra de negócio aparecia em três
+lugares, e em dois deles sem nome.
+
+### Impactos
+
+- **Confiabilidade:** se o valor mínimo mudar no backend e não no frontend, o carrinho mostra um total e o
+  pedido gravado tem outro. Mudar no hook e esquecer o `CartSummary` faz a tela anunciar um limite errado.
+- **Legibilidade:** `35.9` e `400` no meio de uma expressão não dizem o que são.
+
+### Decisão e técnica
+
+Refatorar, com **Extract Function** e **Replace Magic Number with Symbolic Constant**. O novo
+`utils/frete.ts` tem `SUBTOTAL_PARA_FRETE_GRATIS`, `VALOR_FRETE` e `calcularFrete`, com os mesmos nomes
+do backend e um aviso de que as duas pontas precisam mudar juntas. O `useCarrinho` chama `calcularFrete`,
+e o `CartSummary` monta o aviso com `formatCurrency(SUBTOTAL_PARA_FRETE_GRATIS)`.
+
+Não dá para importar o código do backend no frontend, porque são pacotes separados, então a duplicação
+entre as duas pontas continua. O que mudou é que agora ela está nomeada e avisada nos dois lados.
+
+**Observação, sem mudança de comportamento:** o aviso diz "acima de R$ 400,00", mas a regra dá frete
+grátis a partir de R$ 400,00, inclusive. O texto foi mantido porque esta refatoração não muda o que a
+tela mostra. Fica como sugestão trocar por "a partir de".
+
+### Validação
+
+TypeScript sem erros. Na stack completa, com banco novo, API, IA e `next build`, os casos de tela passaram
+151 de 151, incluindo o CT-13, que confere o frete em R$ 399,90, R$ 400,00, R$ 400,10 e 3 × R$ 133,30 no
+carrinho e no checkout, e o CT-11, que confere subtotal e total ao mudar quantidades.
 
