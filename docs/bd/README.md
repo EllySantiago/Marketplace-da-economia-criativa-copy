@@ -159,11 +159,15 @@ então ainda não há prova de que eles detectariam um defeito.
 ### Testes da API
 
 Com o banco criado do zero e só o seed, `node --test testes/api/*.test.js`
-passou em **109 de 109** testes. O script `npm test` do projeto
+passou em **109 de 109** testes na máquina da Aline. Nela, o script `npm test`
 (`node --test testes/api/`) falhou no Node v24.20.0 com `MODULE_NOT_FOUND`,
-antes de rodar qualquer teste. Não alteramos o `package.json`; a causa
-provável (o Node mais novo não aceitar uma pasta nesse comando) **não foi
-confirmada**, e a versão do Node usada pelo restante da equipe é desconhecida.
+antes de rodar qualquer teste.
+
+**Atualização de 01/12/2026, na revisão do PR #41:** num banco do zero com
+`04_indices_u2.sql` e `05_views_u2.sql`, o `npm test` passou em **157 de 157**
+testes no Linux, com Node 26. Na CI do GitHub Actions o mesmo script roda no
+Node 22 e no Node 24, no Ubuntu, e passa. A falha de `MODULE_NOT_FOUND` ficou
+restrita à máquina Windows, e a causa não foi investigada.
 
 
 ## 6. Decisões de índice
