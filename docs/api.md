@@ -213,9 +213,10 @@ Regras:
   `ano_inicio`, vale o ano do cadastro.
 - **Filtros** comparam pelo nome (`regiao=Agreste`). O valor `Todas` (usado pelos selects do frontend) é ignorado. Vazio também. Parâmetro repetido (`?regiao=A&regiao=B`) ou `artesaoId` não numérico → **400**.
 - **`busca`** procura em nome do produto, nome do artesão e técnica, sem diferenciar maiúsculas e acentos
-  (`unaccent` + `ILIKE`). Com o catálogo pequeno isso é uma varredura sequencial e basta; o índice
-  trigram `idx_produto_nome_trgm` (sobre `nome` puro) **não** é usado por essa expressão. Criar um
-  índice adequado e medir com `EXPLAIN ANALYZE` é tarefa do BD-U2.
+  (`f_unaccent` + `ILIKE`). São três consultas unidas com `UNION`, uma por lugar, para o índice
+  trigram `idx_produto_nome_sem_acento` (de `04_indices_u2.sql`) atender o nome do produto. Medição
+  da equipe de BD em [`docs/bd/README.md`](bd/README.md). Um termo que atravessa dois textos, como o
+  fim do nome do produto e o começo do nome do artesão, não casa.
 - **`POST`/`PUT /produtos`**: `artesaoId` vem do **token** (o do corpo é ignorado: ninguém publica em
   nome de outro artesão). `categoria`, `tecnica` e `regiao` são nomes de `GET /filtros` → senão **400**.
   `imagem` vira a imagem de ordem 0 em `produto_imagem`.

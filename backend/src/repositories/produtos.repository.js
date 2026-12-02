@@ -29,14 +29,30 @@ const escaparLike = (texto) => texto.replace(/[\\%_]/g, (c) => `\\${c}`);
  * É SQL escrito à mão porque o Prisma não tem `unaccent`: o `contains` com
  * mode "insensitive" ignora maiúsculas, mas não acentos. O termo vai como
  * parâmetro (${...} no $queryRaw), nunca colado no texto do SQL.
+ *
+ * Busca em cada lugar separadamente e une os ids (UNION), com `f_unaccent`
+ * (04_indices_u2.sql), para o índice `idx_produto_nome_sem_acento` ser usado.
+ * Proposta e medição da equipe de BD em sql/bd-u2/30_busca_reescrita.sql e
+ * docs/bd/README.md. A versão antiga concatenava os três textos e sempre fazia
+ * Seq Scan. Diferença aceita: um termo que atravessa dois textos (fim do nome do
+ * produto + começo do nome do artesão) deixa de casar.
  */
 async function idsDaBusca(termo) {
+  const padrao = `%${escaparLike(termo)}%`;
   const linhas = await prisma.$queryRaw`
     SELECT p.id
       FROM produto p
+     WHERE f_unaccent(p.nome) ILIKE f_unaccent(${padrao})
+    UNION
+    SELECT p.id
+      FROM produto p
       JOIN usuario u ON u.id = p.artesao_id
+     WHERE f_unaccent(u.nome) ILIKE f_unaccent(${padrao})
+    UNION
+    SELECT p.id
+      FROM produto p
       JOIN tecnica t ON t.id = p.tecnica_id
-     WHERE unaccent(p.nome || ' ' || u.nome || ' ' || t.nome) ILIKE unaccent(${`%${escaparLike(termo)}%`})`;
+     WHERE f_unaccent(t.nome) ILIKE f_unaccent(${padrao})`;
   return linhas.map((linha) => linha.id);
 }
 
