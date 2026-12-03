@@ -20,6 +20,7 @@ const telas = [
   ["hardware", "1-hardware-e-so.png"],
   ["containers", "2-containers.png"],
   ["servicos", "3-servicos-e-eventos.png"],
+  ["rede", "4-rede.png"],
 ];
 for (const [aba, arquivo] of telas) {
   await pagina.click(`button[data-aba="${aba}"]`);

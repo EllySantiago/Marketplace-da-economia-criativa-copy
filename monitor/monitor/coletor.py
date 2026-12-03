@@ -2,7 +2,8 @@
 
     thread "hardware"   ─┐
     thread "containers" ─┼─► FilaCircular (buffer, Lock + Condition) ─► thread "consumidor" ─► Estado
-    thread "servicos"   ─┘                                                (último + histórico + eventos)
+    thread "servicos"   ─┤                                                (último + histórico + eventos)
+    thread "rede"       ─┘
 
 - Cada thread produtora mede um nível do painel num intervalo próprio e coloca
   uma Amostra no buffer. Se o buffer estiver cheio, ela espera até um intervalo;
@@ -21,7 +22,7 @@ import traceback
 
 from estruturas import EstruturaCheiaError, EstruturaVaziaError, FilaCircular, TabelaHash
 
-from . import proc, servicos
+from . import proc, rede, servicos
 from .containers import MedidorDeContainers
 from .eventos import INFO, AnalisadorDeAlertas, Evento, RegistroDeEventos
 
@@ -30,8 +31,10 @@ TAMANHO_DO_HISTORICO = int(os.environ.get("HISTORICO", 120))  # amostras guardad
 INTERVALO_HARDWARE = float(os.environ.get("INTERVALO_HARDWARE", 2))
 INTERVALO_CONTAINERS = float(os.environ.get("INTERVALO_CONTAINERS", 3))
 INTERVALO_SERVICOS = float(os.environ.get("INTERVALO_SERVICOS", 3))
+INTERVALO_REDE = float(os.environ.get("INTERVALO_REDE", 2))
 MONITORAR_CONTAINERS = os.environ.get("MONITORAR_CONTAINERS", "1") == "1"
 MONITORAR_SERVICOS = os.environ.get("MONITORAR_SERVICOS", "1") == "1"
+MONITORAR_REDE = os.environ.get("MONITORAR_REDE", "1") == "1"
 
 
 class Amostra:
@@ -95,6 +98,8 @@ class Coletor:
         # Só a thread consumidora mexe nestas duas: serviço → instante em que ficou no ar / (ok, total).
         self._no_ar_desde = TabelaHash()
         self._checagens = TabelaHash()
+        # Janela das últimas checagens de cada serviço: latência média, jitter e perda (tela 4).
+        self._qualidade = rede.QualidadePorServico()
 
     # ------------------------------------------------------------ produtores
     def _produzir(self, nivel: str, intervalo: float, medir) -> None:
@@ -144,12 +149,14 @@ class Coletor:
                 s.colocar("no_ar_ha_s", 0)
             ok, total = self._checagens[nome]
             s.colocar("disponibilidade", round(100 * ok / total, 1))
+            self._qualidade.registrar(s)
 
     def _consumir(self) -> None:
         analisar = TabelaHash()
         analisar.colocar("hardware", self._analisador.hardware)
         analisar.colocar("containers", self._analisador.containers)
         analisar.colocar("servicos", self._analisador.servicos)
+        analisar.colocar("rede", self._analisador.rede)
         while not self._parar.is_set():
             try:
                 amostra = self.buffer.retirar(timeout=0.5)
@@ -182,6 +189,13 @@ class Coletor:
             lista = servicos.lista_de_servicos()
             self._iniciar_thread("servicos", self._produzir, "servicos", INTERVALO_SERVICOS,
                                  lambda: servicos.medir(lista))
+        if MONITORAR_REDE:
+            try:
+                medidor_de_rede = rede.MedidorDeRede()
+            except OSError as erro:  # sem /proc/1/net/dev (ex.: fora do Linux): a tela 4 fica vazia
+                self.eventos.registrar(Evento("monitor", INFO, "coletor", f"sem métricas de rede: {erro}"))
+            else:
+                self._iniciar_thread("rede", self._produzir, "rede", INTERVALO_REDE, medidor_de_rede.medir)
 
     def parar(self, espera: float = 5) -> None:
         self._parar.set()
@@ -201,7 +215,7 @@ class Coletor:
         with self._trava_contadores:
             s.colocar("amostras_perdidas", self._perdidas)
             s.colocar("erros_de_medicao", self._erros)
-        for nivel in ("hardware", "containers", "servicos"):
+        for nivel in ("hardware", "containers", "servicos", "rede"):
             s.colocar(f"amostras_{nivel}", self.estado.recebidas(nivel))
         s.colocar("eventos", self.eventos.contagem())
         return s
