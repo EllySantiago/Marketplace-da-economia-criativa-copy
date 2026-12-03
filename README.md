@@ -354,7 +354,7 @@ Relatório, comandos e evidências em [`fccpd-u2/RELATORIO.md`](fccpd-u2/RELATOR
 
 O Origem é a aplicação monitorada do Projeto Integrador do 3º período. Sobre ele ficam as estruturas de dados, a ordenação e a busca próprias (AED) e um monitor com coletor em threads e painel em três níveis (Infraestrutura de Software), tudo em containers e testado na CI.
 
-Arquitetura, com diagrama: [`docs/pi3/arquitetura.md`](docs/pi3/arquitetura.md) · mapa de técnicas: [`docs/pi3/mapa-de-tecnicas.md`](docs/pi3/mapa-de-tecnicas.md) · análise de complexidade: [`docs/pi3/complexidade.md`](docs/pi3/complexidade.md) · redes, benchmark de rede e plano de implantação: [`docs/pi3/redes.md`](docs/pi3/redes.md) · plano e andamento: [`docs/plano-pi3-aed-infra.md`](docs/plano-pi3-aed-infra.md).
+Arquitetura, com diagrama: [`docs/pi3/arquitetura.md`](docs/pi3/arquitetura.md) · mapa de técnicas: [`docs/pi3/mapa-de-tecnicas.md`](docs/pi3/mapa-de-tecnicas.md) · análise de complexidade: [`docs/pi3/complexidade.md`](docs/pi3/complexidade.md) · redes, benchmark de rede e plano de implantação: [`docs/pi3/redes.md`](docs/pi3/redes.md) · roteiro da demonstração ao vivo: [`docs/pi3/roteiro-demonstracao.md`](docs/pi3/roteiro-demonstracao.md) · plano e andamento: [`docs/plano-pi3-aed-infra.md`](docs/plano-pi3-aed-infra.md).
 
 ### Stack e por quê
 
@@ -409,7 +409,7 @@ docs/
   deploy.md        passo a passo do deploy
   plano-u2.md      plano de implementação da U2
   uso-de-ia.md     registro do uso de IA generativa
-  pi3/             arquitetura, mapa de técnicas e análise de complexidade do PI 3
+  pi3/             arquitetura, mapa de técnicas, complexidade, redes e roteiro da demonstração do PI 3
   refatoracao/     desafio de code smells (Requisitos)
   sdd/             SDD oficial do módulo de recomendação
   Origem_DDL.md    modelagem do banco de dados
